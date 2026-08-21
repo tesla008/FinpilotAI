@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { useAuth } from '../context/AuthContext'
 import { Skeleton } from '../components/Skeleton'
 import { MarketEducationArt } from '../components/illustrations/MarketEducationArt'
 import type { EducationModule, EducationProgress, EducationLesson } from '../lib/types'
@@ -76,6 +77,8 @@ function LessonRow({
 }
 
 export function MarketEducationPage() {
+  const { profile } = useAuth()
+  const recommendedLevel = profile?.literacy_level ?? null
   const [modules, setModules] = useState<EducationModule[] | null>(null)
   const [progress, setProgress] = useState<EducationProgress | null>(null)
   const [error, setError] = useState(false)
@@ -115,6 +118,13 @@ export function MarketEducationPage() {
   const completedSet = new Set(progress.completed_lesson_ids)
   const overallPct = progress.total_lesson_count > 0 ? Math.round((progress.completed_lesson_ids.length / progress.total_lesson_count) * 100) : 0
 
+  // Surface the module matching the onboarding-derived literacy_level first
+  // — a starting-point suggestion, not a restriction; every module stays
+  // fully visible and reachable regardless of profile.
+  const orderedModules = recommendedLevel
+    ? [...modules].sort((a, b) => (a.level === recommendedLevel ? -1 : 0) - (b.level === recommendedLevel ? -1 : 0))
+    : modules
+
   return (
     <div>
       <div className="mb-6 flex items-center gap-3">
@@ -138,8 +148,9 @@ export function MarketEducationPage() {
       </div>
 
       <div className="space-y-10">
-        {modules.map((module) => {
+        {orderedModules.map((module) => {
           const moduleCompleted = module.lessons.filter((l) => completedSet.has(l.id)).length
+          const isRecommended = module.level === recommendedLevel
           return (
             <div key={module.id}>
               <div className="mb-3 flex items-baseline justify-between">
@@ -149,6 +160,11 @@ export function MarketEducationPage() {
                     <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
                       {LEVEL_LABEL[module.level] ?? module.level}
                     </span>
+                    {isRecommended && (
+                      <span className="rounded-full bg-[var(--color-positive-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-positive-ink)]">
+                        Recommended for you
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-sm text-muted">{module.description}</p>
                 </div>

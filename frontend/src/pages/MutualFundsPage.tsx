@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { useAuth } from '../context/AuthContext'
 import { Skeleton } from '../components/Skeleton'
 import { MutualFundsArt } from '../components/illustrations/MutualFundsArt'
-import type { CuratedListResponse, CuratedSchemeSummary, FinoBuddyResponse, SchemeDetail } from '../lib/types'
+import type { CuratedListResponse, CuratedSchemeSummary, FinoBuddyResponse, RiskBand, SchemeDetail } from '../lib/types'
 
 const RISK_OPTIONS = [
   { value: 'low', label: 'Low — I don\'t want my balance to drop' },
   { value: 'medium', label: 'Medium — some ups and downs are fine' },
   { value: 'high', label: 'High — I can ride out volatility for growth' },
 ]
+
+// Maps the onboarding quiz's risk_band onto Fino Buddy's own risk_comfort
+// scale — a starting suggestion the user can still change freely, not a
+// hidden override.
+const RISK_BAND_TO_COMFORT: Record<RiskBand, string> = {
+  conservative: 'low',
+  moderate: 'medium',
+  aggressive: 'high',
+}
 
 const HORIZON_OPTIONS = [
   { value: 'short', label: 'Under 3 years' },
@@ -105,7 +115,9 @@ function SchemeCard({ scheme }: { scheme: CuratedSchemeSummary }) {
 }
 
 function FinoBuddy() {
-  const [risk, setRisk] = useState<string | null>(null)
+  const { profile } = useAuth()
+  const suggestedRisk = profile?.risk_band ? RISK_BAND_TO_COMFORT[profile.risk_band] : null
+  const [risk, setRisk] = useState<string | null>(suggestedRisk)
   const [horizon, setHorizon] = useState<string | null>(null)
   const [result, setResult] = useState<FinoBuddyResponse | null>(null)
   const [loading, setLoading] = useState(false)
@@ -138,7 +150,14 @@ function FinoBuddy() {
       {!result ? (
         <div className="space-y-5">
           <div>
-            <div className="mb-2 text-sm font-medium text-heading">How much risk are you comfortable with?</div>
+            <div className="mb-2 flex items-center gap-2 text-sm font-medium text-heading">
+              How much risk are you comfortable with?
+              {suggestedRisk && risk === suggestedRisk && (
+                <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
+                  Pre-filled from your profile
+                </span>
+              )}
+            </div>
             <div className="flex flex-col gap-2">
               {RISK_OPTIONS.map((opt) => (
                 <button

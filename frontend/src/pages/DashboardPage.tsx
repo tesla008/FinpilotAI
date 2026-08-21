@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import { api } from '../lib/api'
+import { useAuth } from '../context/AuthContext'
 import { useCurrency } from '../lib/currency'
 import { formatDate, formatMoney, formatMonth } from '../lib/format'
 import { StatTile } from '../components/StatTile'
@@ -26,6 +27,16 @@ import type {
   TransactionAnomaly,
 } from '../lib/types'
 
+const GOAL_LABELS: Record<string, string> = {
+  emergency_fund: 'building an emergency fund',
+  debt_payoff: 'paying off debt',
+  home_purchase: 'buying a home',
+  education: 'education',
+  retirement: 'retirement',
+  travel: 'travel or a big purchase',
+  wealth_building: 'general wealth building',
+}
+
 const REVEAL_CONTAINER = {
   hidden: {},
   show: { transition: { staggerChildren: 0.08 } },
@@ -40,6 +51,7 @@ export function DashboardPage() {
   const currency = useCurrency()
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
+  const { profile } = useAuth()
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [summaryError, setSummaryError] = useState(false)
@@ -177,6 +189,22 @@ export function DashboardPage() {
   const containerProps = reduceMotion ? {} : { variants: REVEAL_CONTAINER, initial: 'hidden', animate: 'show' }
   const itemProps = reduceMotion ? {} : { variants: REVEAL_ITEM }
 
+  // A single onboarding-derived nudge — literacy takes priority over goals
+  // since "learn the basics" is the more foundational next step. Null when
+  // there's no profile signal to act on (skipped onboarding, or a profile
+  // that matches neither condition) — purely additive.
+  const personalizedNudge = !profile
+    ? null
+    : profile.literacy_level === 'beginner'
+      ? { text: 'New to investing? Start with the Money Basics module.', to: '/learn', cta: 'Start learning' }
+      : profile.goals[0]
+        ? {
+            text: `You told us ${GOAL_LABELS[profile.goals[0].type] ?? profile.goals[0].type} matters to you — set a target on the Goals page to start tracking it.`,
+            to: '/goals',
+            cta: 'Set a goal',
+          }
+        : null
+
   return (
     <Container className="space-y-8" {...containerProps}>
       <Item {...itemProps}>
@@ -186,6 +214,18 @@ export function DashboardPage() {
       <Item {...itemProps}>
         <HealthScoreCard />
       </Item>
+
+      {personalizedNudge && (
+        <Item
+          {...itemProps}
+          className="flex items-center justify-between gap-4 rounded-xl border border-primary-border bg-primary-soft px-4 py-3 text-sm"
+        >
+          <span className="text-heading">{personalizedNudge.text}</span>
+          <Link to={personalizedNudge.to} className="flex-none font-semibold text-primary hover:underline">
+            {personalizedNudge.cta} →
+          </Link>
+        </Item>
+      )}
 
       {hasNoData ? (
         <Item {...itemProps}>
