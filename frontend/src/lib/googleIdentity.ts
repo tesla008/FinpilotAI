@@ -5,8 +5,29 @@ export interface GoogleCredentialResponse {
   credential: string // the ID token — this is what the backend verifies
 }
 
+export interface GoogleIdentityError {
+  type: string
+}
+
+interface GoogleAccountsIdConfig {
+  client_id: string
+  callback: (response: GoogleCredentialResponse) => void
+  // Opts the button and One Tap prompt into FedCM (the browser's native
+  // identity-credential dialog) instead of GIS's legacy window.open()
+  // popup. The legacy popup is what Google Cloud Console's "project
+  // checkup" flags as an insecure flow, and it's what modern Chrome
+  // increasingly blocks outright — FedCM avoids that failure mode
+  // entirely rather than working around it.
+  use_fedcm_for_prompt?: boolean
+  use_fedcm_for_button?: boolean
+  // Fires for failures that happen inside GIS itself (FedCM unsupported,
+  // popup blocked, user dismissed the dialog, etc) — cases that never
+  // reach `callback` at all, so without this they fail silently.
+  error_callback?: (error: GoogleIdentityError) => void
+}
+
 interface GoogleAccountsId {
-  initialize(config: { client_id: string; callback: (response: GoogleCredentialResponse) => void }): void
+  initialize(config: GoogleAccountsIdConfig): void
   renderButton(parent: HTMLElement, options: Record<string, unknown>): void
   prompt(): void
 }
