@@ -207,7 +207,8 @@ export function DashboardPage() {
 
   return (
     <Container className="space-y-8" {...containerProps}>
-      <Item {...itemProps}>
+      {/* z-30 so the Add transaction dropdown paints over the sections below — each Item is a transformed (motion) element, i.e. its own stacking context. */}
+      <Item {...itemProps} className="relative z-30">
         <QuickActions />
       </Item>
 

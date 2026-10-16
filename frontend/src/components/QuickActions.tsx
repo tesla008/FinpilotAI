@@ -1,17 +1,9 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useFino } from '../context/FinoContext'
 
 const SHELL_CLASS =
   'flex min-w-[45%] flex-1 items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-heading transition hover:border-primary-border hover:bg-primary-soft sm:min-w-0'
-
-function ActionLink({ to, label, icon }: { to: string; label: string; icon: React.ReactNode }) {
-  return (
-    <Link to={to} className={SHELL_CLASS}>
-      {icon}
-      {label}
-    </Link>
-  )
-}
 
 function ActionButton({ onClick, label, icon }: { onClick: () => void; label: string; icon: React.ReactNode }) {
   return (
@@ -33,44 +25,84 @@ const iconProps = {
   strokeLinejoin: 'round' as const,
 }
 
-/** The dashboard's fast paths into the four ways a user actually changes
- * their data or gets help: log a transaction by hand, bring in a statement,
- * scan a screenshot, or ask Fino. Kept as one row of equal-weight actions
- * rather than burying any of them in a menu. */
+const ADD_OPTIONS = [
+  { to: '/transactions?openAdd=1', title: 'Enter manually', hint: 'Type in a single expense or income' },
+  { to: '/import?mode=csv', title: 'Upload a CSV statement', hint: 'A bank export — we read the columns for you' },
+  { to: '/import?mode=screenshot', title: 'Scan a screenshot', hint: 'UPI, SMS, receipt, or a statement image' },
+]
+
+/** One entry point for the three ways to add transactions. */
+function AddTransactionMenu() {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function onPointerDown(e: PointerEvent) {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={rootRef} className="relative min-w-[45%] flex-1 sm:min-w-0">
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={`${SHELL_CLASS} w-full`}
+      >
+        <svg {...iconProps} className="text-primary">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        Add transaction
+        <svg {...iconProps} width={14} height={14} className={`ml-auto text-muted transition-transform ${open ? 'rotate-180' : ''}`}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+
+      {open && (
+        <div role="menu" className="absolute top-full left-0 z-20 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-1.5 shadow-[var(--shadow-card)]">
+          {ADD_OPTIONS.map((option) => (
+            <Link
+              key={option.to}
+              to={option.to}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="block rounded-lg px-3 py-2.5 hover:bg-primary-soft focus:bg-primary-soft focus:outline-none"
+            >
+              <div className="text-sm font-semibold text-heading">{option.title}</div>
+              <div className="mt-0.5 text-xs text-muted">{option.hint}</div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The dashboard's fast paths: add a transaction (manually, from a CSV
+ * statement, or from a screenshot — one menu) or ask Fino. */
 export function QuickActions() {
   const { openPanel } = useFino()
 
   return (
     <div className="flex flex-wrap gap-3">
-      <ActionLink
-        to="/transactions?openAdd=1"
-        label="Add expense"
-        icon={
-          <svg {...iconProps} className="text-primary">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        }
-      />
-      <ActionLink
-        to="/import"
-        label="Upload statement"
-        icon={
-          <svg {...iconProps} className="text-primary">
-            <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5 5 5M12 5v11" />
-          </svg>
-        }
-      />
-      <ActionLink
-        to="/import"
-        label="Scan a screenshot"
-        icon={
-          <svg {...iconProps} className="text-primary">
-            <rect x="3" y="5" width="18" height="14" rx="2" />
-            <path d="M3 15l4.5-4.5a2 2 0 012.8 0L15 15M14 13l1.5-1.5a2 2 0 012.8 0L21 14" />
-            <circle cx="8" cy="9" r="1.25" />
-          </svg>
-        }
-      />
+      <AddTransactionMenu />
       <ActionButton
         onClick={openPanel}
         label="Ask Fino"

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
+import { apiErrorMessage } from '../lib/apiError'
 import { useCurrency } from '../lib/currency'
 import { formatDate, formatMoney } from '../lib/format'
-import { UploadModal } from '../components/UploadModal'
+import { AddTransactionForm } from '../components/AddTransactionForm'
 import { Skeleton } from '../components/Skeleton'
 import type { Category, Transaction } from '../lib/types'
 
@@ -19,10 +20,14 @@ export function TransactionsPage() {
   const [categoryFilter, setCategoryFilter] = useState(() => searchParams.get('category_id') ?? '')
   const [dateFrom, setDateFrom] = useState(() => searchParams.get('date_from') ?? '')
   const [dateTo, setDateTo] = useState(() => searchParams.get('date_to') ?? '')
-  const [showUpload, setShowUpload] = useState(false)
   const [showAddForm, setShowAddForm] = useState(() => searchParams.get('openAdd') === '1')
 
-  const [newTxn, setNewTxn] = useState({ date: '', description: '', amount: '', category_id: '' })
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  // Only the newest list request may update the screen: without this, a slow
+  // earlier response (e.g. a search keystroke) can land after the refresh that
+  // follows a successful add and overwrite it with stale rows.
+  const loadSeq = useRef(0)
 
   async function loadTransactions() {
     const params: Record<string, string> = {}
@@ -30,42 +35,50 @@ export function TransactionsPage() {
     if (categoryFilter) params.category_id = categoryFilter
     if (dateFrom) params.date_from = dateFrom
     if (dateTo) params.date_to = dateTo
-    const res = await api.get<Transaction[]>('/transactions', { params })
-    setTransactions(res.data)
+    const seq = ++loadSeq.current
+    try {
+      const res = await api.get<Transaction[]>('/transactions', { params })
+      if (seq !== loadSeq.current) return
+      setTransactions(res.data)
+      setLoadError(null)
+    } catch (err) {
+      if (seq !== loadSeq.current) return
+      setLoadError(apiErrorMessage(err, "Couldn't load your transactions."))
+    }
   }
 
   useEffect(() => {
-    api.get<Category[]>('/categories').then((res) => setCategories(res.data))
+    api
+      .get<Category[]>('/categories')
+      .then((res) => setCategories(res.data))
+      .catch((err) => setActionError(apiErrorMessage(err, "Couldn't load your categories.")))
   }, [])
 
   useEffect(() => {
     setTransactions(null)
+    setLoadError(null)
     const t = setTimeout(loadTransactions, 250) // debounce search/filter changes
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, categoryFilter, dateFrom, dateTo])
 
   async function handleCategoryChange(txnId: string, categoryId: string) {
-    await api.patch(`/transactions/${txnId}`, { category_id: categoryId })
-    loadTransactions()
+    setActionError(null)
+    try {
+      await api.patch(`/transactions/${txnId}`, { category_id: categoryId || null }) // '' = the Uncategorized option
+    } catch (err) {
+      setActionError(apiErrorMessage(err, "Couldn't change the category."))
+    }
+    loadTransactions() // refresh either way so the list shows what's actually saved
   }
 
   async function handleDelete(txnId: string) {
-    await api.delete(`/transactions/${txnId}`)
-    loadTransactions()
-  }
-
-  async function handleAddTransaction(e: React.FormEvent) {
-    e.preventDefault()
-    const amountMinor = Math.round(parseFloat(newTxn.amount) * 100)
-    await api.post('/transactions', {
-      date: newTxn.date,
-      description: newTxn.description,
-      amount_minor: amountMinor,
-      category_id: newTxn.category_id || null,
-    })
-    setNewTxn({ date: '', description: '', amount: '', category_id: '' })
-    setShowAddForm(false)
+    setActionError(null)
+    try {
+      await api.delete(`/transactions/${txnId}`)
+    } catch (err) {
+      setActionError(apiErrorMessage(err, "Couldn't delete the transaction."))
+    }
     loadTransactions()
   }
 
@@ -84,29 +97,44 @@ export function TransactionsPage() {
           <button onClick={() => setShowAddForm((v) => !v)} className="rounded-lg border border-border bg-white px-3 py-1.5 text-sm font-medium text-secondary hover:bg-black/[0.02]">
             Add manually
           </button>
-          <button onClick={() => setShowUpload(true)} className="rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white">
+          <Link to="/import?mode=csv" className="rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white">
             Import CSV
-          </button>
+          </Link>
         </div>
       </div>
 
       {showAddForm && (
-        <form onSubmit={handleAddTransaction} className="card grid grid-cols-2 gap-3 p-4 sm:grid-cols-5">
-          <input required type="date" value={newTxn.date} onChange={(e) => setNewTxn((t) => ({ ...t, date: e.target.value }))} className="rounded-lg border border-border px-2 py-1.5 text-sm" />
-          <input required placeholder="Description" value={newTxn.description} onChange={(e) => setNewTxn((t) => ({ ...t, description: e.target.value }))} className="rounded-lg border border-border px-2 py-1.5 text-sm sm:col-span-2" />
-          <input required type="number" step="0.01" placeholder="Amount (+income / -spend)" value={newTxn.amount} onChange={(e) => setNewTxn((t) => ({ ...t, amount: e.target.value }))} className="rounded-lg border border-border px-2 py-1.5 text-sm" />
-          <select value={newTxn.category_id} onChange={(e) => setNewTxn((t) => ({ ...t, category_id: e.target.value }))} className="rounded-lg border border-border px-2 py-1.5 text-sm">
-            <option value="">Auto-categorize</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="col-span-2 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white sm:col-span-1">
-            Add
+        <AddTransactionForm
+          categories={categories}
+          onAdded={loadTransactions}
+          onClose={() => setShowAddForm(false)}
+          filtersActive={Boolean(search || categoryFilter || dateFrom || dateTo)}
+        />
+      )}
+
+      {actionError && (
+        <p role="alert" className="flex items-start justify-between gap-3 rounded-xl bg-overspend-soft px-4 py-3 text-sm text-overspend-ink">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError(null)} className="flex-none font-semibold">
+            Dismiss
           </button>
-        </form>
+        </p>
+      )}
+
+      {loadError && (
+        <div role="alert" className="card-lifted flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
+          <span className="text-overspend-ink">{loadError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError(null)
+              void loadTransactions()
+            }}
+            className="rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white"
+          >
+            Try again
+          </button>
+        </div>
       )}
 
       <div className="card flex flex-wrap gap-3 p-4">
@@ -138,7 +166,7 @@ export function TransactionsPage() {
             </tr>
           </thead>
           <tbody>
-            {transactions === null &&
+            {transactions === null && !loadError &&
               [1, 2, 3, 4, 5].map((i) => (
                 <tr key={i} className="border-t border-border">
                   <td className="px-4 py-3" colSpan={5}>
@@ -186,7 +214,7 @@ export function TransactionsPage() {
       </div>
 
       <div className="space-y-3 md:hidden">
-        {transactions === null &&
+        {transactions === null && !loadError &&
           [1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}
         {transactions?.length === 0 && (
           <p className="card px-4 py-8 text-center text-sm text-muted">No transactions match these filters.</p>
@@ -222,16 +250,6 @@ export function TransactionsPage() {
           </div>
         ))}
       </div>
-
-      {showUpload && (
-        <UploadModal
-          onClose={() => setShowUpload(false)}
-          onDone={() => {
-            setShowUpload(false)
-            loadTransactions()
-          }}
-        />
-      )}
     </div>
   )
 }
