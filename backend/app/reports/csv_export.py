@@ -4,6 +4,16 @@ import io
 from app.models.transaction import Transaction
 
 
+_FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_cell(text: str) -> str:
+    """A text cell that starts with = + - @ is executed as a formula when the
+    export is opened in Excel/Sheets (CSV injection). Prefixing a single quote
+    makes spreadsheets treat it as plain text; the stored data is untouched."""
+    return f"'{text}" if text.startswith(_FORMULA_TRIGGERS) else text
+
+
 def transactions_to_csv(transactions: list[Transaction]) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -12,9 +22,9 @@ def transactions_to_csv(transactions: list[Transaction]) -> str:
         writer.writerow(
             [
                 t.date.isoformat(),
-                t.description,
+                _safe_cell(t.description),
                 f"{t.amount_minor / 100:.2f}",
-                t.category.name if t.category else "",
+                _safe_cell(t.category.name) if t.category else "",
                 t.source,
             ]
         )
