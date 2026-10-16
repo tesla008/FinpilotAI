@@ -3,3 +3,16 @@
 *.db
 .env
 .claude/
+
+# Database backups and SQLite sidecar files. The `*.db` rule above misses names
+# with a suffix after ".db" (e.g. finpilot.db.bak-20260810184420).
+*.db.bak*
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Any env file except the committed template
+.env.*
+!.env.example
