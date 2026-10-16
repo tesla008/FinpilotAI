@@ -48,3 +48,15 @@ class TransactionExtraction(BaseModel):
         except ValueError as exc:
             raise ValueError(f"datetime is not valid ISO 8601: {v}") from exc
         return v
+
+
+MAX_BATCH_TRANSACTIONS = 50
+
+
+class ExtractionBatch(BaseModel):
+    """A screenshot can show one transaction (a UPI confirmation) or many (a
+    statement or SMS-list screenshot). A single confirmation is a list of
+    one; an image with nothing financial in it is an empty list."""
+
+    transactions: list[TransactionExtraction] = Field(default_factory=list, max_length=MAX_BATCH_TRANSACTIONS)
+    notes: str | None = None

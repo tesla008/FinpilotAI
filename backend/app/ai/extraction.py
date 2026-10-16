@@ -2,8 +2,13 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from app.ai.vision_prompt import EXTRACTION_USER_MESSAGE, build_extraction_system_prompt
-from app.ai.vision_schema import TransactionExtraction
+from app.ai.vision_prompt import (
+    BATCH_EXTRACTION_USER_MESSAGE,
+    EXTRACTION_USER_MESSAGE,
+    build_batch_extraction_system_prompt,
+    build_extraction_system_prompt,
+)
+from app.ai.vision_schema import ExtractionBatch, TransactionExtraction
 from app.ingestion.image_processing import UnsupportedImageError, process_screenshot
 from app.llm.base import LLMUnavailableError, LLMValidationError
 from app.llm.factory import get_provider
@@ -53,3 +58,50 @@ def extract_transaction(db: Session, raw_image: bytes, user_id: str) -> Transact
         extraction.unreadable_fields = [*extraction.unreadable_fields, "category"]
 
     return extraction
+
+
+# ~120 tokens per extracted transaction × MAX_BATCH_TRANSACTIONS, with headroom —
+# the default 1024 would truncate a long statement screenshot mid-JSON.
+_BATCH_MAX_TOKENS = 8192
+
+
+def extract_transactions(db: Session, raw_image: bytes, user_id: str) -> ExtractionBatch:
+    """Reads every transaction out of a screenshot (one confirmation, or a
+    statement/SMS-list with many). Writes nothing; the image is never stored."""
+    try:
+        jpeg_bytes, media_type = process_screenshot(raw_image)
+    except UnsupportedImageError as exc:
+        raise ExtractionFailedError(str(exc)) from exc
+
+    category_names = [
+        c.name for c in db.query(Category).filter(owned_or_system(user_id)).order_by(Category.name).all()
+    ]
+    system_prompt = build_batch_extraction_system_prompt(category_names)
+
+    try:
+        provider = get_provider("vision")
+        batch = provider.analyze_image(
+            jpeg_bytes, media_type, system_prompt, BATCH_EXTRACTION_USER_MESSAGE, ExtractionBatch,
+            max_tokens=_BATCH_MAX_TOKENS,
+        )
+        assert isinstance(batch, ExtractionBatch)
+    except LLMUnavailableError as exc:
+        logger.warning("Screenshot batch extraction failed: %s", exc)
+        raise ExtractionFailedError("Could not read this image right now — please try again.") from exc
+    except LLMValidationError as exc:
+        logger.warning("Screenshot batch extraction returned an invalid shape: %s", exc)
+        raise ExtractionFailedError("Could not confidently read this image.") from exc
+
+    # Keep only real transactions with something to review; the model is told
+    # not to return anything else but this is the guard if it does.
+    kept: list[TransactionExtraction] = []
+    for item in batch.transactions:
+        if not item.is_transaction:
+            continue
+        if item.category is not None and item.category not in category_names:
+            item.category = None
+            item.unreadable_fields = [*item.unreadable_fields, "category"]
+        kept.append(item)
+
+    batch.transactions = kept
+    return batch

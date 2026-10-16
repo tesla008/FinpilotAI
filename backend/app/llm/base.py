@@ -89,6 +89,7 @@ class LLMProvider(abc.ABC):
         system_prompt: str,
         user_text: str,
         schema: type[BaseModel],
+        max_tokens: int = 1024,
     ) -> BaseModel:
         """Vision variant of generate_structured. `media_type` and
         `user_text` aren't in the brief's one-line signature

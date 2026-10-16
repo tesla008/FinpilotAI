@@ -97,6 +97,7 @@ class ClaudeProvider(LLMProvider):
         system_prompt: str,
         user_text: str,
         schema: type[BaseModel],
+        max_tokens: int = 1024,
     ) -> BaseModel:
         client = self._client()
         image_b64 = base64.standard_b64encode(image_bytes).decode("utf-8")
@@ -104,7 +105,7 @@ class ClaudeProvider(LLMProvider):
         try:
             response = client.messages.create(
                 model=self._model,
-                max_tokens=1024,
+                max_tokens=max_tokens,
                 system=system_prompt,
                 messages=[
                     {
