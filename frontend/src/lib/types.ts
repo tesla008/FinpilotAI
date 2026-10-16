@@ -364,6 +364,42 @@ export interface UploadCommitResponse {
   unparseable_skipped: number
 }
 
+// --- Shared review-and-confirm step (CSV + screenshot) ---
+
+export interface ReviewRowResponse {
+  row_id: number
+  date: string
+  description: string
+  amount_minor: number
+  category: string | null
+  confidence: number | null
+  duplicate: 'existing' | 'in_file' | null
+}
+
+export interface UploadReviewResponse {
+  rows: ReviewRowResponse[]
+  unparseable_skipped: number
+}
+
+export interface BulkRowPayload {
+  date: string
+  description: string
+  amount_minor: number
+  category: string | null
+  category_edited: boolean
+  allow_duplicate: boolean
+}
+
+export interface BulkCommitResponse {
+  inserted: number
+  duplicates_skipped: number
+}
+
+export interface ExtractionBatch {
+  transactions: TransactionExtraction[]
+  notes: string | null
+}
+
 // --- Market indices ---
 
 export interface IntradayPoint {
