@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { BrandMark } from '../components/BrandMark'
 import { api } from '../lib/api'
+import { apiErrorMessage } from '../lib/apiError'
 
 export function SignInPage() {
   const { user, loading, refreshUser } = useAuth()
@@ -11,16 +12,31 @@ export function SignInPage() {
   const navigate = useNavigate()
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
   const [startingDemo, setStartingDemo] = useState(false)
+  const [demoError, setDemoError] = useState<string | null>(null)
 
   if (loading) return null
   if (user) return <Navigate to={from} replace />
 
   async function handleTryDemo() {
     setStartingDemo(true)
+    setDemoError(null)
     try {
-      await api.post('/api/demo/try')
+      // The free-tier API can take a while to wake up, so allow for it.
+      await api.post('/api/demo/try', undefined, { timeout: 60_000 })
+      // The server said yes; make sure the browser actually kept the session
+      // before heading to a page that would just bounce back here.
+      try {
+        await api.get('/api/auth/me')
+      } catch {
+        setDemoError(
+          "The demo started, but your browser blocked the login cookie. Allow third-party cookies for this site (or use a normal Chrome window, not private mode) and try again.",
+        )
+        return
+      }
       await refreshUser()
       navigate('/dashboard')
+    } catch (err) {
+      setDemoError(apiErrorMessage(err, "Couldn't start the demo. Please try again."))
     } finally {
       setStartingDemo(false)
     }
@@ -46,6 +62,12 @@ export function SignInPage() {
         >
           {startingDemo ? 'Starting demo…' : 'Or try a demo — no sign-in needed'}
         </button>
+
+        {demoError && (
+          <p role="alert" className="mb-4 -mt-3 text-sm text-red-600">
+            {demoError}
+          </p>
+        )}
 
         <p className="text-xs leading-relaxed text-muted">
           We only read your name, email, and profile picture — never your Gmail, Drive, or any bank account.
