@@ -17,6 +17,11 @@ class User(Base):
     google_sub: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
 
     email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    # Argon2id hash for accounts created with email + password; NULL for Google
+    # accounts and demo guests. For an email account `google_sub` holds a
+    # synthetic "email-<uuid>" so the unique identity column stays NOT NULL
+    # (the same trick demo guests use with "demo-guest-<uuid>").
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     picture_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
