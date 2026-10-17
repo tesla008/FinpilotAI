@@ -171,12 +171,25 @@ def get_effective_user(current_user: User = Depends(get_current_user), db: Sessi
     return current_user
 
 
+def is_cross_site_deployment() -> bool:
+    """True when the frontend is served from an https origin other than
+    localhost, i.e. a real deployment where the browser talks to this API
+    cross-site. This is derived from CORS_ORIGINS / FRONTEND_URL — which have to
+    be right for the app to work at all — rather than trusting APP_ENV alone: a
+    deploy that forgets to set APP_ENV (it defaults to "development") would
+    otherwise issue SameSite=Lax cookies that browsers drop on every cross-site
+    request, so sign-in and demo mode appear to succeed and then immediately
+    log the user out."""
+    origins = [*settings.cors_origins, settings.frontend_url]
+    return any(o.lower().startswith("https://") for o in origins)
+
+
 def set_auth_cookies(response: Response, access_token: str, refresh_token: str) -> None:
     # Secure cookies are never sent back over plain HTTP — that's correct in
     # production (HTTPS everywhere) but would silently break every local
     # dev/test session, since neither the test client nor a plain
     # http://localhost dev server is an HTTPS origin.
-    secure = settings.app_env != "development"
+    secure = settings.app_env != "development" or is_cross_site_deployment()
     # SameSite=Lax only ever sends a cookie on a top-level navigation, never
     # on a cross-site fetch/XHR — which is exactly how the frontend (Netlify)
     # talks to this API (Render), on a different registrable domain. Without
