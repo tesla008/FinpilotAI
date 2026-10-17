@@ -20,8 +20,46 @@ logger = logging.getLogger("finpilot.extraction")
 class ExtractionFailedError(Exception):
     """Raised whenever we can't hand back a trustworthy extraction — a bad
     upload, an unreachable provider, or a response that failed schema
-    validation. Callers turn this into a clean 4xx, never a raw model
-    response or a stack trace."""
+    validation. Callers turn this into a clean 4xx/5xx, never a raw model
+    response or a stack trace.
+
+    `kind` separates "the user can retry" from "the server needs fixing", so
+    the API can answer honestly: a missing key is a 503 with a message that
+    says so, not a "please try again" that can never succeed."""
+
+    def __init__(self, message: str, kind: str = "other"):
+        super().__init__(message)
+        self.kind = kind
+
+    @property
+    def http_status(self) -> int:
+        if self.kind in ("not_configured", "auth", "model"):
+            return 503  # server-side setup problem; retrying won't help
+        if self.kind == "rate_limited":
+            return 429
+        return 422
+
+
+def _unavailable_failure(exc: LLMUnavailableError) -> ExtractionFailedError:
+    """The user-facing explanation for a provider that couldn't answer. Names
+    the environment variable to fix, never its value."""
+    reason = getattr(exc, "reason", LLMUnavailableError.OTHER)
+    if reason == LLMUnavailableError.NOT_CONFIGURED:
+        return ExtractionFailedError(
+            "Screenshot reading isn't set up on this server yet — an administrator needs to set ANTHROPIC_API_KEY.",
+            "not_configured",
+        )
+    if reason == LLMUnavailableError.AUTH:
+        return ExtractionFailedError(
+            "The server's Anthropic API key was rejected — an administrator needs to check ANTHROPIC_API_KEY.", "auth"
+        )
+    if reason == LLMUnavailableError.MODEL:
+        return ExtractionFailedError(
+            "The configured vision model isn't available — an administrator needs to check ANTHROPIC_MODEL.", "model"
+        )
+    if reason == LLMUnavailableError.RATE_LIMITED:
+        return ExtractionFailedError("Screenshot reading is busy right now — wait a minute and try again.", "rate_limited")
+    return ExtractionFailedError("Could not read this image right now — please try again.", "other")
 
 
 def _extract(jpeg_bytes: bytes, media_type: str, system_prompt: str, user_text: str) -> TransactionExtraction:
@@ -45,8 +83,8 @@ def extract_transaction(db: Session, raw_image: bytes, user_id: str) -> Transact
     try:
         extraction = _extract(jpeg_bytes, media_type, system_prompt, EXTRACTION_USER_MESSAGE)
     except LLMUnavailableError as exc:
-        logger.warning("Screenshot extraction failed: %s", exc)
-        raise ExtractionFailedError("Could not read this image right now — please try again.") from exc
+        logger.warning("Screenshot extraction failed (%s): %s", getattr(exc, "reason", "other"), exc)
+        raise _unavailable_failure(exc) from exc
     except LLMValidationError as exc:
         logger.warning("Screenshot extraction returned an invalid shape: %s", exc)
         raise ExtractionFailedError("Could not confidently read this image.") from exc
@@ -86,8 +124,8 @@ def extract_transactions(db: Session, raw_image: bytes, user_id: str) -> Extract
         )
         assert isinstance(batch, ExtractionBatch)
     except LLMUnavailableError as exc:
-        logger.warning("Screenshot batch extraction failed: %s", exc)
-        raise ExtractionFailedError("Could not read this image right now — please try again.") from exc
+        logger.warning("Screenshot batch extraction failed (%s): %s", getattr(exc, "reason", "other"), exc)
+        raise _unavailable_failure(exc) from exc
     except LLMValidationError as exc:
         logger.warning("Screenshot batch extraction returned an invalid shape: %s", exc)
         raise ExtractionFailedError("Could not confidently read this image.") from exc

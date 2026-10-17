@@ -21,6 +21,21 @@ def _extract_json(text: str) -> dict:
     return json.loads(cleaned)
 
 
+def _unavailable_from_api_error(exc: anthropic.APIError) -> LLMUnavailableError:
+    """Maps an Anthropic SDK error to the reason a caller can act on. Only the
+    exception class and status are kept — never the request, which holds the
+    user's image and (in headers) the API key."""
+    if isinstance(exc, (anthropic.AuthenticationError, anthropic.PermissionDeniedError)):
+        reason = LLMUnavailableError.AUTH
+    elif isinstance(exc, anthropic.NotFoundError):
+        reason = LLMUnavailableError.MODEL
+    elif isinstance(exc, anthropic.RateLimitError):
+        reason = LLMUnavailableError.RATE_LIMITED
+    else:
+        reason = LLMUnavailableError.OTHER
+    return LLMUnavailableError(f"{type(exc).__name__}: {getattr(exc, 'message', str(exc))}", reason)
+
+
 def _usage_dict(usage: object) -> dict[str, int]:
     return {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
 
@@ -35,7 +50,7 @@ class ClaudeProvider(LLMProvider):
 
     def _client(self) -> anthropic.Anthropic:
         if not self._api_key:
-            raise LLMUnavailableError("ANTHROPIC_API_KEY is not configured.")
+            raise LLMUnavailableError("ANTHROPIC_API_KEY is not configured.", LLMUnavailableError.NOT_CONFIGURED)
         return anthropic.Anthropic(api_key=self._api_key)
 
     def generate(
@@ -122,7 +137,7 @@ class ClaudeProvider(LLMProvider):
             )
             text = "".join(block.text for block in response.content if block.type == "text")
         except anthropic.APIError as exc:
-            raise LLMUnavailableError(str(exc)) from exc
+            raise _unavailable_from_api_error(exc) from exc
 
         try:
             data = _extract_json(text)

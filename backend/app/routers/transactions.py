@@ -323,7 +323,7 @@ async def extract_from_screenshot(
     try:
         return extract_transaction(db, raw, current_user.id)
     except ExtractionFailedError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(exc.http_status, str(exc)) from exc
 
 
 @router.post("/upload/review", response_model=UploadReviewResponse)
@@ -388,4 +388,4 @@ async def extract_batch_from_screenshot(
     try:
         return extract_transactions(db, raw, current_user.id)
     except ExtractionFailedError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(exc.http_status, str(exc)) from exc

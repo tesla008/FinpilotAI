@@ -23,7 +23,21 @@ class LLMUnavailableError(Exception):
     """The provider couldn't produce a usable response at all — missing
     API key, network/timeout/API error, or output that wasn't parseable
     as JSON at all when JSON was required. Callers treat this as
-    "degrade gracefully", never as a reason to break a page."""
+    "degrade gracefully", never as a reason to break a page.
+
+    `reason` says *why*, so a caller can tell "retrying will help" (rate
+    limit, network) from "an administrator has to fix something" (no key,
+    rejected key, unknown model)."""
+
+    NOT_CONFIGURED = "not_configured"
+    AUTH = "auth"
+    MODEL = "model"
+    RATE_LIMITED = "rate_limited"
+    OTHER = "other"
+
+    def __init__(self, message: str = "", reason: str = OTHER):
+        super().__init__(message)
+        self.reason = reason
 
 
 class LLMValidationError(Exception):
