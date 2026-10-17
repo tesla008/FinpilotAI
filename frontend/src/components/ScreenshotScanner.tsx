@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { AxiosError } from 'axios'
 import { api } from '../lib/api'
 import { apiErrorMessage } from '../lib/apiError'
 import { rowsFromExtraction } from '../lib/reviewRows'
@@ -19,6 +20,8 @@ interface QueueItem {
   status: ItemStatus
   batch?: ExtractionBatch
   error?: string
+  // false when retrying can't help (the server needs setting up), so no Retry button is offered.
+  retryable?: boolean
 }
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif']
@@ -53,7 +56,8 @@ export function ScreenshotScanner({ onReview, onSaved }: ScreenshotScannerProps)
           updateItem(item.id, { status: 'extracted', batch: res.data })
         }
       } catch (err) {
-        updateItem(item.id, { status: 'error', error: apiErrorMessage(err) })
+        const status = (err as AxiosError).response?.status
+        updateItem(item.id, { status: 'error', error: apiErrorMessage(err), retryable: status !== 503 })
       }
     },
     [updateItem],
@@ -141,7 +145,7 @@ export function ScreenshotScanner({ onReview, onSaved }: ScreenshotScannerProps)
   const remaining = queue.length - currentIndex
 
   function retry(item: QueueItem) {
-    updateItem(item.id, { status: 'uploading', error: undefined })
+    updateItem(item.id, { status: 'uploading', error: undefined, retryable: undefined })
     processItem(item)
   }
 
@@ -256,15 +260,19 @@ function QueueItemCard({ item, onRetry, onSkip }: { item: QueueItem; onRetry: ()
 
   return (
     <div role="alert" className="rounded-xl border border-overspend/30 bg-overspend-soft p-6 text-center">
-      <div className="font-heading text-sm font-semibold text-overspend-ink">Couldn't read this image</div>
+      <div className="font-heading text-sm font-semibold text-overspend-ink">
+        {item.retryable === false ? "Screenshot reading isn't available" : "Couldn't read this image"}
+      </div>
       <p className="mx-auto mt-1.5 max-w-xs text-xs text-secondary">{item.error}</p>
       <div className="mt-4 flex justify-center gap-2">
         <button onClick={onSkip} className="rounded-sm bg-hairline px-4 py-2 text-xs font-semibold text-secondary">
           Skip
         </button>
-        <button onClick={onRetry} className="rounded-sm bg-primary px-4 py-2 text-xs font-semibold text-white">
-          Retry
-        </button>
+        {item.retryable !== false && (
+          <button onClick={onRetry} className="rounded-sm bg-primary px-4 py-2 text-xs font-semibold text-white">
+            Retry
+          </button>
+        )}
       </div>
     </div>
   )
