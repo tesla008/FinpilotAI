@@ -33,11 +33,11 @@ export function apiErrorMessage(err: unknown, fallback = 'Something went wrong. 
     }
     return axiosErr && 'isAxiosError' in axiosErr ? 'Network error — check your connection and try again.' : fallback
   }
-  if (res.status === 429) return 'Too many requests right now — please wait a moment and try again.'
   if (res.status === 413) return 'That file is too large.'
 
   const detail = res.data?.detail
-  if (typeof detail === 'string' && detail) return detail
+  if (typeof detail === 'string' && detail) return detail // the server's own wording is more useful than ours
+  if (res.status === 429) return 'Too many requests right now — please wait a moment and try again.'
   if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
     const message = (detail as { message?: unknown }).message
     if (typeof message === 'string' && message) return message

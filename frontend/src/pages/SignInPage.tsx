@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { GoogleSignInButton } from '../components/GoogleSignInButton'
+import { EmailSignInForm } from '../components/EmailSignInForm'
 import { BrandMark } from '../components/BrandMark'
 import { api } from '../lib/api'
 
@@ -28,7 +29,7 @@ export function SignInPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-      <div className="w-full max-w-sm rounded-lg bg-card p-9 text-center shadow-[var(--shadow-card)]">
+      <div className="w-full max-w-md rounded-lg bg-card p-7 text-center shadow-[var(--shadow-card)] sm:p-9">
         <div className="mb-6 flex justify-center">
           <BrandMark size={28} />
         </div>
@@ -37,6 +38,16 @@ export function SignInPage() {
 
         <div className="mt-7 mb-5">
           <GoogleSignInButton />
+        </div>
+
+        <div className="mb-5 flex items-center gap-3 text-xs font-medium text-muted" role="separator" aria-label="or">
+          <span className="h-px flex-1 bg-hairline" />
+          or
+          <span className="h-px flex-1 bg-hairline" />
+        </div>
+
+        <div className="mb-6">
+          <EmailSignInForm />
         </div>
 
         <button

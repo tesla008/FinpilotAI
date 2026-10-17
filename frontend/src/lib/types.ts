@@ -18,6 +18,8 @@ export interface AuthUser {
   onboarding_status: OnboardingStatus
   is_demo: boolean
   test_mode_enabled: boolean
+  // How this account signs in; the profile screen shows it.
+  auth_provider: 'google' | 'email' | 'demo'
 }
 
 // --- Onboarding quiz ---

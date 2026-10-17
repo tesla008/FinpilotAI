@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api } from '../lib/api'
+import { authService, SessionNotStoredError } from '../lib/authService'
 import type { AuthUser, OnboardingProfile } from '../lib/types'
 
 interface AuthContextValue {
@@ -15,6 +16,10 @@ interface AuthContextValue {
   // we actually know whether there's a valid session.
   loading: boolean
   signInWithGoogleToken: (idToken: string) => Promise<void>
+  // Email + password. Both resolve only once a session is actually in place,
+  // and reject (with the server's error) otherwise.
+  signInWithEmail: (email: string, password: string) => Promise<void>
+  signUpWithEmail: (name: string, email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
   // Re-fetches /api/auth/me and the onboarding profile — used after
   // completing/skipping/retaking onboarding so both update without a full
@@ -29,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<OnboardingProfile | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const fetchMe = useCallback(async () => {
+  const loadSession = useCallback(async (): Promise<AuthUser | null> => {
     try {
       const res = await api.get<AuthUser>('/api/auth/me')
       setUser(res.data)
@@ -39,11 +44,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         setProfile(null)
       }
+      return res.data
     } catch {
       setUser(null)
       setProfile(null)
+      return null
     }
   }, [])
+
+  const fetchMe = useCallback(async () => {
+    await loadSession()
+  }, [loadSession])
 
   useEffect(() => {
     fetchMe().finally(() => setLoading(false))
@@ -52,6 +63,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function signInWithGoogleToken(idToken: string) {
     const res = await api.post<AuthUser>('/api/auth/google', { id_token: idToken })
     setUser(res.data)
+  }
+
+  async function signInWithEmail(email: string, password: string) {
+    await authService.signIn(email, password)
+    // The server said yes; confirm the browser actually kept the session before
+    // pretending the user is signed in.
+    if (!(await loadSession())) throw new SessionNotStoredError()
+  }
+
+  async function signUpWithEmail(name: string, email: string, password: string) {
+    await authService.signUp(name, email, password)
+    if (!(await loadSession())) throw new SessionNotStoredError()
   }
 
   async function signOut() {
@@ -64,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signInWithGoogleToken, signOut, refreshUser: fetchMe }}>
+    <AuthContext.Provider value={{ user, profile, loading, signInWithGoogleToken, signInWithEmail, signUpWithEmail, signOut, refreshUser: fetchMe }}>
       {children}
     </AuthContext.Provider>
   )

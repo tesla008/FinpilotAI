@@ -61,7 +61,9 @@ export function ProfilePage() {
       title: 'Account',
       rows: [
         { label: 'Personal details', soon: true },
-        { label: 'Connected Google account', value: user.email },
+        user.auth_provider === 'email'
+          ? { label: 'Signed in with', value: 'Email' }
+          : { label: 'Connected Google account', value: user.email },
         modeRow,
         {
           label: 'Retake quiz',
