@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
 import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { EmailSignInForm } from '../components/EmailSignInForm'
@@ -28,8 +29,13 @@ export function SignInPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-      <div className="w-full max-w-md rounded-lg bg-card p-7 text-center shadow-[var(--shadow-card)] sm:p-9">
+    <div className="ambient ambient-strong flex min-h-screen items-center justify-center overflow-hidden bg-canvas px-4 py-10">
+      <motion.div
+        className="w-full max-w-md rounded-xl border border-white/60 bg-card/85 p-7 text-center shadow-[var(--shadow-card-hover)] backdrop-blur-xl sm:p-9"
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+      >
         <div className="mb-6 flex justify-center">
           <BrandMark size={28} />
         </div>
@@ -61,7 +67,7 @@ export function SignInPage() {
         <p className="text-xs leading-relaxed text-muted">
           We only read your name, email, and profile picture — never your Gmail, Drive, or any bank account.
         </p>
-      </div>
+      </motion.div>
     </div>
   )
 }

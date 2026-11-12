@@ -24,8 +24,8 @@ export function AnomalyCard({ title, description, amountMinor, currency, severit
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="rounded-xl border p-3"
-      style={{ borderColor: `${style.border}33`, background: style.bg }}
+      className="rounded-md border p-3.5"
+      style={{ borderColor: `color-mix(in srgb, ${style.border} 22%, transparent)`, background: style.bg }}
     >
       <div className="flex items-start justify-between gap-3">
         <div>

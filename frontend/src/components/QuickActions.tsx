@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useFino } from '../context/FinoContext'
 
 const SHELL_CLASS =
-  'flex min-w-[45%] flex-1 items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-heading transition hover:border-primary-border hover:bg-primary-soft sm:min-w-0'
+  'flex min-w-[45%] flex-1 items-center gap-2.5 rounded-md border border-border bg-card px-4 py-3 text-sm font-medium text-heading lg:whitespace-nowrap shadow-[var(--shadow-card-sm)] hover:-translate-y-0.5 hover:border-primary-border hover:bg-primary-soft hover:shadow-[var(--shadow-card)] sm:min-w-0'
 
 function ActionButton({ onClick, label, icon }: { onClick: () => void; label: string; icon: React.ReactNode }) {
   return (
@@ -75,22 +76,31 @@ function AddTransactionMenu() {
         </svg>
       </button>
 
-      {open && (
-        <div role="menu" className="absolute top-full left-0 z-20 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-1.5 shadow-[var(--shadow-card)]">
-          {ADD_OPTIONS.map((option) => (
-            <Link
-              key={option.to}
-              to={option.to}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="block rounded-lg px-3 py-2.5 hover:bg-primary-soft focus:bg-primary-soft focus:outline-none"
-            >
-              <div className="text-sm font-semibold text-heading">{option.title}</div>
-              <div className="mt-0.5 text-xs text-muted">{option.hint}</div>
-            </Link>
-          ))}
-        </div>
-      )}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="menu"
+            className="absolute top-full left-0 z-20 mt-2 w-[min(18rem,calc(100vw-2rem))] origin-top-left rounded-md border border-border bg-card p-1.5 shadow-[var(--shadow-card-hover)]"
+            initial={{ opacity: 0, scale: 0.96, y: -6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {ADD_OPTIONS.map((option) => (
+              <Link
+                key={option.to}
+                to={option.to}
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="block rounded-sm px-3 py-2.5 hover:bg-primary-soft focus:bg-primary-soft focus:outline-none"
+              >
+                <div className="text-sm font-semibold text-heading">{option.title}</div>
+                <div className="mt-0.5 text-xs text-muted">{option.hint}</div>
+              </Link>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -23,6 +23,12 @@
   opacity: 0.5;
 }
 
+/* Lets the hero's colour dissolve into the page instead of ending on a
+   hard edge where the section stops. */
+.hero-mesh-fade {
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-mesh {
     animation: none;

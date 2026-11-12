@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { motion, useScroll, useTransform } from 'framer-motion'
 import { HeroBrand } from '../components/HeroBrand'
 import { BrandMark } from '../components/BrandMark'
 import { Reveal } from '../components/Reveal'
@@ -32,11 +33,34 @@ import './LandingPage.css'
 
 const NAV_LINKS = ['Product', 'Security', 'Pricing']
 
+const EASE = [0.16, 1, 0.3, 1] as const
+
+// Hero copy arrives line by line; grids further down reuse the same pair
+// so every staggered group on the page moves the same way.
+const STAGGER = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.1, delayChildren: 0.15 } },
+}
+
+const STAGGER_ITEM = {
+  hidden: { opacity: 0, y: 22 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: EASE } },
+}
+
+const IN_VIEW = { once: true, margin: '-80px' } as const
+
 export function LandingPage() {
   const currency = useCurrency()
   const { user, refreshUser } = useAuth()
   const navigate = useNavigate()
   const [startingDemo, setStartingDemo] = useState(false)
+
+  // The dashboard poster starts tilted and settles flat as the visitor
+  // scrolls past the hero.
+  const { scrollY } = useScroll()
+  const posterRotateX = useTransform(scrollY, [0, 520], [7, 0], { clamp: true })
+  const posterRotateY = useTransform(scrollY, [0, 520], [-9, 0], { clamp: true })
+  const posterRotateZ = useTransform(scrollY, [0, 520], [1, 0], { clamp: true })
 
   async function handleTryDemo() {
     setStartingDemo(true)
@@ -53,19 +77,28 @@ export function LandingPage() {
     <div className="font-body text-body">
       {/* NAV — logo · links · sign in · CTA, left to right. Logo is full
           lockup from 640px up; icon-only glyph below that so it doesn't
-          crowd the sign-in/CTA buttons on a phone-width screen. */}
-      <div className="mx-auto flex max-w-[1320px] items-center justify-between px-6 py-6 sm:px-12 sm:py-9">
+          crowd the sign-in/CTA buttons on a phone-width screen. Floats as a
+          frosted pill that stays with the visitor down the page. */}
+      <motion.header
+        className="fixed inset-x-0 top-3 z-40 px-3 sm:top-4 sm:px-6"
+        initial={{ opacity: 0, y: -24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.6, ease: EASE }}
+      >
+      <div className="mx-auto flex max-w-[1120px] items-center justify-between rounded-full border border-white/70 bg-card/85 py-2 pr-2 pl-4 shadow-[var(--shadow-card-sm)] backdrop-blur-xl sm:pl-6">
         <Link to="/">
           <span className="hidden sm:inline-flex">
-            <BrandMark size={36} />
+            <BrandMark size={30} />
           </span>
           <span className="inline-flex sm:hidden">
-            <BrandMark size={30} iconOnly />
+            <BrandMark size={28} iconOnly />
           </span>
         </Link>
         <div className="hidden gap-9 text-[14.5px] text-secondary sm:flex">
           {NAV_LINKS.map((label) => (
-            <span key={label}>{label}</span>
+            <span key={label} className="cursor-default transition-colors hover:text-heading">
+              {label}
+            </span>
           ))}
         </div>
         <div className="flex items-center gap-4 sm:gap-5">
@@ -85,43 +118,64 @@ export function LandingPage() {
           )}
           <Link
             to={user ? '/dashboard' : '/sign-in'}
-            className="rounded-sm bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110 sm:px-5 sm:py-2.5"
+            className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white sm:px-5 sm:py-2.5"
           >
             {user ? 'Dashboard' : 'Get started'}
           </Link>
         </div>
       </div>
+      </motion.header>
 
       {/* HERO */}
-      <section className="relative overflow-hidden px-6 pt-16 sm:px-12">
-        <div className="hero-mesh pointer-events-none absolute inset-0 z-0" />
+      <section className="relative overflow-hidden px-6 pt-32 sm:px-12 sm:pt-44">
+        <div className="hero-mesh hero-mesh-fade pointer-events-none absolute inset-0 z-0" />
         <HeroIllustration className="pointer-events-none absolute inset-0 z-0" />
-        <div className="relative z-10 mx-auto max-w-[900px] text-center">
+        <motion.div className="relative z-10 mx-auto max-w-[900px] text-center" variants={STAGGER} initial="hidden" animate="show">
           <HeroBrand />
-          <h1 className="font-heading text-[40px] font-bold tracking-tight text-heading sm:text-display">
+          <motion.h1 variants={STAGGER_ITEM} className="font-heading text-[40px] font-bold tracking-tight text-heading sm:text-display">
             See your financial
             <br />
-            future before it arrives.
-          </h1>
-          <p className="mx-auto mt-6 max-w-[520px] text-body-lg text-secondary">
+            <span className="bg-gradient-to-r from-primary to-mesh-violet bg-clip-text text-transparent">future before it arrives.</span>
+          </motion.h1>
+          <motion.p variants={STAGGER_ITEM} className="mx-auto mt-6 max-w-[520px] text-body-lg text-secondary">
             FinPilot analyzes your spending, forecasts what's ahead, and tells you exactly what to do about it.
-          </p>
-          <Link
-            to={user ? '/dashboard' : '/sign-in'}
-            className="mt-9 inline-block rounded-xl bg-primary px-8 py-4 text-base font-semibold text-white shadow-[0_12px_28px_-10px_rgba(67,56,202,0.5)] transition hover:brightness-110"
-          >
-            Upload a statement
-          </Link>
-        </div>
+          </motion.p>
+          <motion.div variants={STAGGER_ITEM} className="mt-9 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to={user ? '/dashboard' : '/sign-in'}
+              className="group inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3.5 text-base font-semibold text-white"
+            >
+              Upload a statement
+              <span className="inline-block transition-transform duration-300 group-hover:translate-x-1">→</span>
+            </Link>
+            {!user && (
+              <button
+                onClick={handleTryDemo}
+                disabled={startingDemo}
+                className="rounded-full border border-border bg-card/70 px-7 py-3.5 text-base font-semibold text-heading backdrop-blur hover:border-primary-border hover:bg-card disabled:opacity-60"
+              >
+                {startingDemo ? 'Starting demo…' : 'Try the demo'}
+              </button>
+            )}
+          </motion.div>
+        </motion.div>
 
         {/* FLOATING DASHBOARD PREVIEW — a poster of the app, not a functional
             copy, so internal type sizes are deliberately smaller than the
             real design-system scale to stay legible at this scale. */}
-        <div className="relative z-10 mx-auto mt-16 max-w-[760px]" style={{ perspective: 1800 }}>
-          <div
+        <motion.div
+          className="relative z-10 mx-auto mt-16 max-w-[760px]"
+          style={{ perspective: 1800 }}
+          initial={{ opacity: 0, y: 70 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 1, ease: EASE, delay: 0.45 }}
+        >
+          <motion.div
             className="relative overflow-hidden rounded-xl bg-card"
             style={{
-              transform: 'rotateX(7deg) rotateY(-9deg) rotateZ(1deg)',
+              rotateX: posterRotateX,
+              rotateY: posterRotateY,
+              rotateZ: posterRotateZ,
               boxShadow: '0 60px 100px -40px rgba(30,30,45,0.35), 0 20px 40px -20px rgba(30,30,45,0.15)',
             }}
           >
@@ -212,9 +266,16 @@ export function LandingPage() {
                 </div>
 
                 {/* AI RECOMMENDATION CARD */}
-                <div
+                <motion.div
                   className="absolute -right-3 -bottom-4 w-[200px] rounded-[13px] p-px shadow-[0_20px_40px_-18px_rgba(30,30,40,0.35)]"
                   style={{ background: 'linear-gradient(135deg, var(--color-cyan), var(--color-primary))' }}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1, y: [0, -6, 0] }}
+                  transition={{
+                    opacity: { duration: 0.5, delay: 1.5 },
+                    scale: { duration: 0.5, delay: 1.5, ease: EASE },
+                    y: { duration: 5, repeat: Infinity, ease: 'easeInOut', delay: 2 },
+                  }}
                 >
                   <div className="rounded-[12px] bg-card px-3.5 py-3">
                     <div className="mb-1 flex items-center gap-1.5">
@@ -228,11 +289,11 @@ export function LandingPage() {
                     </div>
                     <p className="text-[10.5px] leading-snug text-body">{heroAiTip}</p>
                   </div>
-                </div>
+                </motion.div>
               </div>
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       </section>
 
       {/* FEATURE BANDS */}
@@ -254,17 +315,28 @@ export function LandingPage() {
             </div>
             <h2 className="font-heading text-h2 font-bold tracking-tight text-heading">Three steps, start to finish.</h2>
           </div>
-          <div className="relative z-10 grid grid-cols-1 gap-12 sm:grid-cols-3">
+          <motion.div
+            className="relative z-10 grid grid-cols-1 gap-5 sm:grid-cols-3"
+            variants={STAGGER}
+            initial="hidden"
+            whileInView="show"
+            viewport={IN_VIEW}
+          >
             {howItWorksSteps.map((step) => (
-              <div key={step.number} className="text-center">
-                <div className="font-heading mx-auto mb-5 flex h-11 w-11 items-center justify-center rounded-full bg-primary text-[17px] font-bold text-white">
+              <motion.div
+                key={step.number}
+                variants={STAGGER_ITEM}
+                whileHover={{ y: -6 }}
+                className="card-lifted px-6 py-8 text-center"
+              >
+                <div className="font-heading mx-auto mb-5 flex h-11 w-11 items-center justify-center rounded-md bg-gradient-to-br from-primary to-mesh-violet text-[17px] font-bold text-white shadow-[var(--shadow-primary)]">
                   {step.number}
                 </div>
                 <h3 className="font-heading mb-2.5 text-[18px] font-semibold text-heading">{step.title}</h3>
                 <p className="mx-auto max-w-[280px] text-[14.5px] leading-relaxed text-secondary">{step.body}</p>
-              </div>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         </section>
       </Reveal>
 
@@ -353,14 +425,25 @@ export function LandingPage() {
                 Financial scams often impersonate trusted apps. Here's what FinPilot will never ask of you.
               </p>
             </div>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <motion.div
+              className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"
+              variants={STAGGER}
+              initial="hidden"
+              whileInView="show"
+              viewport={IN_VIEW}
+            >
               {staySafeCards.map((card) => (
-                <div key={card.title} className="rounded-lg bg-card p-6 shadow-[0_20px_44px_-26px_rgba(30,30,40,0.12)]">
+                <motion.div
+                  key={card.title}
+                  variants={STAGGER_ITEM}
+                  whileHover={{ y: -5 }}
+                  className="rounded-lg bg-card p-6 shadow-[0_20px_44px_-26px_rgba(30,30,40,0.12)]"
+                >
                   <div className="font-heading mb-2 text-[16px] font-bold text-heading">{card.title}</div>
                   <div className="text-[13.5px] leading-relaxed text-secondary">{card.desc}</div>
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
           </div>
           <div className="relative mt-11 flex flex-col items-center justify-between gap-4 bg-heading px-6 py-6 sm:flex-row sm:px-12">
             <div>
@@ -393,20 +476,21 @@ export function LandingPage() {
 
       {/* FINAL CTA */}
       <Reveal>
-        <section className="relative mx-6 mb-16 overflow-hidden rounded-3xl px-6 py-20 text-center sm:mx-12 sm:px-12">
-          <div className="hero-mesh pointer-events-none absolute inset-0 z-0" style={{ opacity: 0.35 }} />
+        <section className="relative mx-6 mb-16 overflow-hidden rounded-3xl bg-gradient-to-br from-primary to-mesh-violet px-6 py-20 text-center shadow-[var(--shadow-primary)] sm:mx-12 sm:px-12">
+          <div className="hero-mesh pointer-events-none absolute inset-0 z-0" style={{ opacity: 0.3 }} />
           <div className="relative z-10">
-            <h2 className="font-heading text-h1 font-bold tracking-tight text-heading">
+            <h2 className="font-heading text-h2 font-bold tracking-tight text-white sm:text-h1">
               See next month before it starts.
             </h2>
-            <p className="mx-auto mt-3.5 max-w-[420px] text-base text-secondary">
+            <p className="mx-auto mt-3.5 max-w-[420px] text-base text-white/80">
               Upload a statement or scan a screenshot — FinPilot does the rest.
             </p>
             <Link
               to={user ? '/dashboard' : '/sign-in'}
-              className="mt-8 inline-block rounded-xl bg-primary px-8 py-4 text-base font-semibold text-white shadow-[0_12px_28px_-10px_rgba(67,56,202,0.5)] transition hover:brightness-110"
+              className="group mt-8 inline-flex items-center gap-2 rounded-full bg-card px-7 py-3.5 text-base font-semibold text-primary shadow-[0_14px_30px_-12px_rgba(20,16,80,0.6)] hover:-translate-y-0.5"
             >
               Upload a statement
+              <span className="inline-block transition-transform duration-300 group-hover:translate-x-1">→</span>
             </Link>
           </div>
         </section>
@@ -438,9 +522,13 @@ function FeatureRow({ band }: { band: FeatureBand }) {
         <h3 className="font-heading text-h2 font-bold tracking-tight text-heading">{band.title}</h3>
         <p className="mt-3.5 max-w-[420px] text-base leading-relaxed text-secondary">{band.body}</p>
       </div>
-      <div className={`card-lifted p-7 ${band.reverse ? 'md:order-1' : ''}`}>
+      <motion.div
+        className={`card-lifted p-7 ${band.reverse ? 'md:order-1' : ''}`}
+        whileHover={{ y: -6 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+      >
         <FeatureIllustration kind={band.illustration} />
-      </div>
+      </motion.div>
     </div>
   )
 }
@@ -460,28 +548,45 @@ function HeroChart() {
       </text>
 
       {/* actual spend, area-filled up to today */}
-      <path
+      <motion.path
         d={`M0,85 C40,78 80,82 120,65 C160,50 200,58 240,42 C280,32 320,45 ${todayX},30 L${todayX},95 L0,95 Z`}
         fill="var(--color-primary)"
-        opacity="0.08"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 0.08 }}
+        transition={{ duration: 0.8, delay: 1.8 }}
       />
-      <path
+      {/* The line draws itself left to right, then the forecast fades in. */}
+      <motion.path
         d={`M0,85 C40,78 80,82 120,65 C160,50 200,58 240,42 C280,32 320,45 ${todayX},30`}
         fill="none"
         stroke="var(--color-primary)"
         strokeWidth="3"
         strokeLinecap="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: 1.4, ease: 'easeInOut', delay: 0.9 }}
       />
-      <circle cx={todayX} cy="30" r="4" fill="var(--color-primary)" />
+      <motion.circle
+        cx={todayX}
+        cy="30"
+        r="4"
+        fill="var(--color-primary)"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.3, delay: 2.2 }}
+      />
 
       {/* forecast continuation, dashed */}
-      <path
+      <motion.path
         d={`M${todayX},30 C420,26 460,18 500,15 C530,13 565,16 600,8`}
         fill="none"
         stroke="var(--color-cyan)"
         strokeWidth="3"
         strokeLinecap="round"
         strokeDasharray="2,7"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.7, delay: 2.3 }}
       />
     </svg>
   )
@@ -501,8 +606,18 @@ function FeatureIllustration({ kind }: { kind: FeatureBand['illustration'] }) {
       <>
         <div className="mb-4 text-[12.5px] text-muted">Spending by category</div>
         <svg viewBox="0 0 300 120" width="100%" height="120">
-          {bars.map((b) => (
-            <rect key={b.x} x={b.x} y={b.y} width="28" height={b.h} rx="4" fill={b.color} />
+          {bars.map((b, i) => (
+            <motion.rect
+              key={b.x}
+              x={b.x}
+              width="28"
+              rx="4"
+              fill={b.color}
+              initial={{ y: 110, height: 0 }}
+              whileInView={{ y: b.y, height: b.h }}
+              viewport={IN_VIEW}
+              transition={{ duration: 0.7, ease: EASE, delay: 0.15 + i * 0.08 }}
+            />
           ))}
         </svg>
       </>
@@ -515,22 +630,39 @@ function FeatureIllustration({ kind }: { kind: FeatureBand['illustration'] }) {
         <div className="mb-4 text-[12.5px] text-muted">Balance forecast · next 60 days</div>
         <svg viewBox="0 0 300 120" width="100%" height="120">
           <line x1="180" y1="0" x2="180" y2="120" stroke="var(--color-hairline)" strokeWidth="1" strokeDasharray="3,3" />
-          <path
+          <motion.path
             d="M0,90 C40,80 80,85 120,65 C150,52 165,48 180,44"
             fill="none"
             stroke="var(--color-primary)"
             strokeWidth="3"
             strokeLinecap="round"
+            initial={{ pathLength: 0 }}
+            whileInView={{ pathLength: 1 }}
+            viewport={IN_VIEW}
+            transition={{ duration: 1.1, ease: 'easeInOut', delay: 0.15 }}
           />
-          <path
+          <motion.path
             d="M180,44 C210,36 240,42 270,25 C280,20 290,16 300,10"
             fill="none"
             stroke="var(--color-cyan)"
             strokeWidth="3"
             strokeLinecap="round"
             strokeDasharray="1,7"
+            initial={{ opacity: 0 }}
+            whileInView={{ opacity: 1 }}
+            viewport={IN_VIEW}
+            transition={{ duration: 0.6, delay: 1.3 }}
           />
-          <circle cx="180" cy="44" r="4.5" fill="var(--color-primary)" />
+          <motion.circle
+            cx="180"
+            cy="44"
+            r="4.5"
+            fill="var(--color-primary)"
+            initial={{ opacity: 0 }}
+            whileInView={{ opacity: 1 }}
+            viewport={IN_VIEW}
+            transition={{ duration: 0.3, delay: 1.2 }}
+          />
         </svg>
       </>
     )
@@ -540,7 +672,7 @@ function FeatureIllustration({ kind }: { kind: FeatureBand['illustration'] }) {
     <div className="flex items-center gap-6">
       <svg viewBox="0 0 120 120" width="110" height="110">
         <circle cx="60" cy="60" r="48" fill="none" stroke="var(--color-hairline)" strokeWidth="10" />
-        <circle
+        <motion.circle
           cx="60"
           cy="60"
           r="48"
@@ -550,6 +682,10 @@ function FeatureIllustration({ kind }: { kind: FeatureBand['illustration'] }) {
           strokeLinecap="round"
           strokeDasharray={`${(savingsGoalPct / 100) * 301.6} 301.6`}
           transform="rotate(-90 60 60)"
+          initial={{ strokeDashoffset: (savingsGoalPct / 100) * 301.6 }}
+          whileInView={{ strokeDashoffset: 0 }}
+          viewport={IN_VIEW}
+          transition={{ duration: 1.2, ease: EASE, delay: 0.2 }}
         />
       </svg>
       <div>

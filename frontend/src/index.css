@@ -98,9 +98,20 @@
   --radius-lg: 20px;
   --radius-xl: 24px;
 
-  --shadow-card: 0 20px 48px -24px rgba(30, 30, 40, 0.10);
-  --shadow-card-sm: 0 16px 40px -26px rgba(30, 30, 40, 0.10);
-  --shadow-card-hover: 0 28px 60px -22px rgba(30, 30, 40, 0.16);
+  --shadow-card: 0 1px 2px rgba(30, 30, 40, 0.04), 0 20px 48px -24px rgba(30, 30, 40, 0.12);
+  --shadow-card-sm: 0 1px 2px rgba(30, 30, 40, 0.04), 0 16px 40px -26px rgba(30, 30, 40, 0.12);
+  --shadow-card-hover: 0 2px 4px rgba(30, 30, 40, 0.04), 0 28px 60px -22px rgba(30, 30, 40, 0.18);
+  --shadow-primary: 0 10px 24px -12px rgba(67, 56, 202, 0.65);
+
+  /* Motion: one easing curve and three durations for the whole app, so
+     every transition feels like it belongs to the same product. */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-base: 240ms;
+  --duration-slow: 550ms;
+
+  /* Older pages (Budgets, Goals, Reports) still say font-display. */
+  --font-display: 'Sora', sans-serif;
 }
 
 /* Height the persistent DisclaimerBar reserves at the bottom of the
@@ -117,10 +128,27 @@
 
 :root {
   color-scheme: light;
+
+  /* Aliases for the pre-design-system variable names a few older pages
+     still reference, so they pick up the real tokens instead of nothing. */
+  --text-primary: var(--color-heading);
+  --text-secondary: var(--color-secondary);
+  --text-tertiary: var(--color-muted);
+  --accent: var(--color-primary);
+  --red: var(--color-overspend);
+  --border: var(--color-border);
 }
 
-* {
-  border-color: var(--color-border);
+html {
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
 }
 
 body {
@@ -145,16 +173,134 @@ body {
   border-radius: 4px;
 }
 
-.card {
-  background: var(--color-card);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card-sm);
+/* In the components layer so a utility on the same element (a different
+   radius, border, or background) still wins. */
+@layer components {
+  .card {
+    background: var(--color-card);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card-sm);
+    transition:
+      box-shadow var(--duration-base) var(--ease-out-expo),
+      border-color var(--duration-base) var(--ease-out-expo);
+  }
+
+  .card-lifted {
+    background: var(--color-card);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    transition:
+      box-shadow var(--duration-base) var(--ease-out-expo),
+      border-color var(--duration-base) var(--ease-out-expo);
+  }
+
+  .card:hover,
+  .card-lifted:hover {
+    border-color: var(--color-primary-border);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 
-.card-lifted {
-  background: var(--color-card);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+/* ---------------------------------------------------------------------
+ * Interaction feedback — applied in the base layer so any utility class
+ * on a specific control still wins.
+ * ------------------------------------------------------------------- */
+@layer base {
+  a,
+  button,
+  input,
+  select,
+  textarea {
+    transition:
+      color var(--duration-fast) ease,
+      background-color var(--duration-fast) ease,
+      border-color var(--duration-fast) ease,
+      box-shadow var(--duration-base) var(--ease-out-expo),
+      scale var(--duration-fast) ease,
+      translate var(--duration-base) var(--ease-out-expo);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:not(:disabled):active {
+    scale: 0.97;
+  }
+}
+
+@layer components {
+  /* Solid indigo buttons and links get a soft glow that deepens on hover. */
+  button.bg-primary:not(:disabled),
+  a.bg-primary {
+    box-shadow: var(--shadow-primary);
+  }
+
+  button.bg-primary:not(:disabled):hover,
+  a.bg-primary:hover {
+    translate: 0 -1px;
+    box-shadow: 0 14px 28px -12px rgba(67, 56, 202, 0.75);
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Page entrance — every in-app page's top-level sections fade and rise
+ * in sequence when the route mounts. `backwards` (not `both`) so nothing
+ * keeps a transform after it lands: a lingering transform would trap
+ * dropdowns and fixed overlays inside the section's stacking context.
+ * ------------------------------------------------------------------- */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page-stagger > * > * {
+  animation: rise-in var(--duration-slow) var(--ease-out-expo) backwards;
+}
+.page-stagger > * > *:nth-child(2) { animation-delay: 50ms; }
+.page-stagger > * > *:nth-child(3) { animation-delay: 100ms; }
+.page-stagger > * > *:nth-child(4) { animation-delay: 150ms; }
+.page-stagger > * > *:nth-child(5) { animation-delay: 200ms; }
+.page-stagger > * > *:nth-child(6) { animation-delay: 250ms; }
+.page-stagger > * > *:nth-child(n + 7) { animation-delay: 300ms; }
+
+/* Soft brand-coloured light behind full-screen pages (sign-in) and, far
+   more faintly, behind the app shell. Decorative only. */
+.ambient {
+  position: relative;
+  isolation: isolate;
+}
+
+.ambient::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 50% at 12% 0%, color-mix(in srgb, var(--color-mesh-violet) 14%, transparent), transparent 70%),
+    radial-gradient(45% 40% at 100% 8%, color-mix(in srgb, var(--color-cyan) 14%, transparent), transparent 70%);
+}
+
+.ambient-strong::before {
+  background:
+    radial-gradient(55% 50% at 15% 10%, color-mix(in srgb, var(--color-mesh-violet) 30%, transparent), transparent 70%),
+    radial-gradient(45% 45% at 90% 15%, color-mix(in srgb, var(--color-cyan) 28%, transparent), transparent 70%),
+    radial-gradient(50% 45% at 50% 105%, color-mix(in srgb, var(--color-mesh-gold) 26%, transparent), transparent 70%);
+  animation: ambient-drift 18s ease-in-out infinite alternate;
+}
+
+@keyframes ambient-drift {
+  from { transform: scale(1) translate3d(0, 0, 0); }
+  to { transform: scale(1.12) translate3d(1.5%, -1.5%, 0); }
 }
 
 /* Every rupee figure in the app uses this — tabular numerals so a column
@@ -167,13 +313,34 @@ body {
   letter-spacing: -0.01em;
 }
 
-@keyframes skeleton-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+@keyframes skeleton-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
 }
 
 .skeleton {
-  background: var(--color-hairline);
+  background: linear-gradient(
+    90deg,
+    var(--color-hairline) 25%,
+    color-mix(in srgb, var(--color-hairline) 40%, white) 50%,
+    var(--color-hairline) 75%
+  );
+  background-size: 200% 100%;
   border-radius: 8px;
-  animation: skeleton-pulse 1.5s ease-in-out infinite;
+  animation: skeleton-shimmer 1.6s linear infinite;
+}
+
+/* One switch for the whole app: anyone who asks their OS for less motion
+   gets instant state changes instead of animated ones. Framer Motion is
+   told the same thing via <MotionConfig reducedMotion="user"> in App. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

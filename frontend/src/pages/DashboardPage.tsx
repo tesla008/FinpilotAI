@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { motion, useReducedMotion } from 'framer-motion'
 import { api } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useCurrency } from '../lib/currency'
@@ -37,21 +36,22 @@ const GOAL_LABELS: Record<string, string> = {
   wealth_building: 'general wealth building',
 }
 
-const REVEAL_CONTAINER = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.08 } },
+function greeting(hour: number): string {
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
 }
 
-const REVEAL_ITEM = {
-  hidden: { opacity: 0, y: 12 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.16, 1, 0.3, 1] as const } },
+const STAT_ICONS = {
+  spent: <path d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 10h18M7 15h3" />,
+  projected: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
+  remaining: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2" />,
 }
 
 export function DashboardPage() {
   const currency = useCurrency()
   const navigate = useNavigate()
-  const reduceMotion = useReducedMotion()
-  const { profile } = useAuth()
+  const { user, profile } = useAuth()
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [summaryError, setSummaryError] = useState(false)
@@ -184,11 +184,6 @@ export function DashboardPage() {
     return <DashboardErrorState onRetry={() => setLoadToken((t) => t + 1)} />
   }
 
-  const Container = reduceMotion ? 'div' : motion.div
-  const Item = reduceMotion ? 'div' : motion.div
-  const containerProps = reduceMotion ? {} : { variants: REVEAL_CONTAINER, initial: 'hidden', animate: 'show' }
-  const itemProps = reduceMotion ? {} : { variants: REVEAL_ITEM }
-
   // A single onboarding-derived nudge — literacy takes priority over goals
   // since "learn the basics" is the more foundational next step. Null when
   // there's no profile signal to act on (skipped onboarding, or a profile
@@ -205,41 +200,50 @@ export function DashboardPage() {
           }
         : null
 
-  return (
-    <Container className="space-y-8" {...containerProps}>
-      {/* z-30 so the Add transaction dropdown paints over the sections below — each Item is a transformed (motion) element, i.e. its own stacking context. */}
-      <Item {...itemProps} className="relative z-30">
-        <QuickActions />
-      </Item>
+  const now = new Date()
+  const firstName = user?.name.trim().split(/\s+/)[0]
+  const todayLabel = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
-      <Item {...itemProps}>
-        <HealthScoreCard />
-      </Item>
+  // Each direct child below is one section; AppShell's `.page-stagger`
+  // (index.css) fades and lifts them in, in order, when the page mounts.
+  return (
+    <div className="space-y-6">
+      {/* z-30 so the Add transaction dropdown paints over the sections below. */}
+      <header className="relative z-30 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="text-sm text-muted">{todayLabel}</p>
+          <h1 className="font-heading mt-1 text-h3 font-bold tracking-tight text-heading sm:text-h2">
+            {greeting(now.getHours())}
+            {firstName ? `, ${firstName}` : ''}
+          </h1>
+        </div>
+        <div className="lg:w-[440px] lg:flex-none">
+          <QuickActions />
+        </div>
+      </header>
+
+      <HealthScoreCard />
 
       {personalizedNudge && (
-        <Item
-          {...itemProps}
-          className="flex items-center justify-between gap-4 rounded-xl border border-primary-border bg-primary-soft px-4 py-3 text-sm"
-        >
+        <div className="flex items-center justify-between gap-4 rounded-md border border-primary-border bg-primary-soft px-4 py-3 text-sm">
           <span className="text-heading">{personalizedNudge.text}</span>
-          <Link to={personalizedNudge.to} className="flex-none font-semibold text-primary hover:underline">
-            {personalizedNudge.cta} →
+          <Link to={personalizedNudge.to} className="group flex-none font-semibold text-primary hover:underline">
+            {personalizedNudge.cta} <span className="inline-block transition-transform group-hover:translate-x-1">→</span>
           </Link>
-        </Item>
+        </div>
       )}
 
       {hasNoData ? (
-        <Item {...itemProps}>
-          <DashboardEmptyState />
-        </Item>
+        <DashboardEmptyState />
       ) : (
         <>
-          <Item {...itemProps} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatTile
               label="Spent so far this month"
               value={summary?.spend_to_date.spend_to_date_minor ?? null}
               formatter={(n) => formatMoney(n, currency)}
               tone="accent"
+              icon={STAT_ICONS.spent}
               delta={
                 summary && summary.spend_to_date.pct_change !== null
                   ? { pct: summary.spend_to_date.pct_change, label: 'vs same point last month' }
@@ -250,39 +254,45 @@ export function DashboardPage() {
               label="Projected month-end spend"
               value={summary?.projected_month_end_spend_minor ?? null}
               formatter={(n) => formatMoney(n, currency)}
+              icon={STAT_ICONS.projected}
             />
             <StatTile
               label={budgetLimitMinor != null ? 'Remaining budget' : 'Next month forecast'}
               value={budgetLimitMinor != null ? (summary?.remaining_budget.remaining_minor ?? null) : (forecast?.predicted_total_minor ?? null)}
               formatter={(n) => formatMoney(n, currency)}
+              icon={STAT_ICONS.remaining}
             />
-          </Item>
+          </div>
 
-          <Item {...itemProps} className="card-lifted p-6">
-            <h2 className="font-heading text-base font-semibold text-heading">Burn rate this month</h2>
-            <div className="mt-4">
-              <BurnRateStrip dailyBurn={summary?.daily_burn ?? null} daysInMonth={daysInMonth} budgetLimitMinor={budgetLimitMinor} currency={currency} />
+          {/* Bento row: this month's pace next to where the money went. */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="card-lifted flex flex-col p-6 lg:col-span-2">
+              <h2 className="font-heading text-base font-semibold text-heading">Burn rate this month</h2>
+              <div className="mt-4">
+                <BurnRateStrip dailyBurn={summary?.daily_burn ?? null} daysInMonth={daysInMonth} budgetLimitMinor={budgetLimitMinor} currency={currency} />
+              </div>
+              <ChartCaption>
+                {spendCaption} {paceCaption}
+              </ChartCaption>
             </div>
-            <ChartCaption>
-              {spendCaption} {paceCaption}
-            </ChartCaption>
-          </Item>
+
+            <div className="card-lifted p-6">
+              <h2 className="font-heading mb-4 text-base font-semibold text-heading">By category</h2>
+              <CategoryBreakdown data={categoryBreakdown} currency={currency} onCategoryClick={goToCategory} />
+              <ChartCaption>{topCategoryCaption ?? 'Tap a category to see its transactions.'}</ChartCaption>
+            </div>
+          </div>
 
           {overBudget.length > 0 && (
-            <Item
-              {...itemProps}
-              className="rounded-xl border border-[var(--color-overspend)]/20 bg-[var(--color-overspend-soft)] px-4 py-3 text-sm text-[var(--color-overspend-ink)]"
-            >
+            <div className="rounded-md border border-[var(--color-overspend)]/20 bg-[var(--color-overspend-soft)] px-4 py-3 text-sm text-[var(--color-overspend-ink)]">
               Over budget in {overBudget.map((b) => b.category).join(', ')} this month.
-            </Item>
+            </div>
           )}
 
-          <Item {...itemProps}>
-            <AIPanel data={recommendations} isLoading={aiLoading} onRefresh={handleAiRefresh} />
-          </Item>
+          <AIPanel data={recommendations} isLoading={aiLoading} onRefresh={handleAiRefresh} />
 
           {combinedAnomalies.length > 0 && (
-            <Item {...itemProps}>
+            <div>
               <h2 className="font-heading mb-3 text-base font-semibold text-heading">Worth a look</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {combinedAnomalies.map((a) => (
@@ -296,35 +306,25 @@ export function DashboardPage() {
                   />
                 ))}
               </div>
-            </Item>
+            </div>
           )}
 
-          <Item {...itemProps} className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <div className="card-lifted p-6 lg:col-span-2">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="font-heading text-base font-semibold text-heading">Spending trend</h2>
-                {forecast?.is_low_confidence && (
-                  <span className="rounded-full bg-[var(--color-warning-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--color-warning-ink)]">
-                    Low-confidence forecast
-                  </span>
-                )}
-              </div>
-              <TrendChart monthlyTotals={monthlyTotals} forecast={forecast} currency={currency} />
-              <ChartCaption>Monthly total spend, with next month's forecast range shaded at the right.</ChartCaption>
+          <div className="card-lifted p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-heading text-base font-semibold text-heading">Spending trend</h2>
+              {forecast?.is_low_confidence && (
+                <span className="rounded-full bg-[var(--color-warning-soft)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--color-warning-ink)]">
+                  Low-confidence forecast
+                </span>
+              )}
             </div>
+            <TrendChart monthlyTotals={monthlyTotals} forecast={forecast} currency={currency} />
+            <ChartCaption>Monthly total spend, with next month's forecast range shaded at the right.</ChartCaption>
+          </div>
 
-            <div className="card-lifted p-6">
-              <h2 className="font-heading mb-4 text-base font-semibold text-heading">By category</h2>
-              <CategoryBreakdown data={categoryBreakdown} currency={currency} onCategoryClick={goToCategory} />
-              <ChartCaption>{topCategoryCaption ?? 'Tap a category to see its transactions.'}</ChartCaption>
-            </div>
-          </Item>
-
-          <Item {...itemProps}>
-            <MarketIndicesSection />
-          </Item>
+          <MarketIndicesSection />
         </>
       )}
-    </Container>
+    </div>
   )
 }

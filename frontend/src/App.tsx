@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
+import { MotionConfig } from 'framer-motion'
 import { CurrencyProvider } from './lib/currency'
 import { AuthProvider } from './context/AuthContext'
 import { FinoProvider } from './context/FinoContext'
@@ -28,6 +29,9 @@ import { FinanceNewsPage } from './pages/FinanceNewsPage'
 
 function App() {
   return (
+    // reducedMotion="user": every Framer Motion animation in the app drops
+    // its movement for anyone whose OS asks for reduced motion.
+    <MotionConfig reducedMotion="user">
     <AuthProvider>
       <FinoProvider>
         <CurrencyProvider>
@@ -69,6 +73,7 @@ function App() {
         </CurrencyProvider>
       </FinoProvider>
     </AuthProvider>
+    </MotionConfig>
   )
 }
 
