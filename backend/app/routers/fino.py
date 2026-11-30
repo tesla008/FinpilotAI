@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.ai.fino_context import build_fino_context
 from app.ai.fino_history import split_history, to_anthropic_messages
 from app.ai.fino_prompt import build_fino_system_prompt
+from app.ai.fino_rules import reply as rule_based_reply
 from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
 from app.core.rate_limit import enforce_ip_rate_limit
@@ -37,6 +38,23 @@ def _load_capabilities() -> dict:
     if _capabilities_cache is None:
         _capabilities_cache = jsonlib.loads(_CAPABILITIES_PATH.read_text())
     return _capabilities_cache
+
+
+def _llm_configured() -> bool:
+    """Whether Fino has a language model to talk to. Without one it answers
+    with the built-in rule-based finance chat (app/ai/fino_rules.py) rather
+    than making a call that can only fail."""
+    if settings.llm_provider_fino == "claude":
+        return bool(settings.anthropic_api_key)
+    return True
+
+
+def _rule_based_reply(message: str, context: dict) -> str:
+    try:
+        return rule_based_reply(message, context)
+    except Exception:  # noqa: BLE001 — a reply bug must never break the chat
+        logger.exception("Rule-based Fino reply failed")
+        return FALLBACK_MESSAGE
 
 
 def _stream_reply(system_prompt: str, messages: list[dict]):
@@ -68,9 +86,8 @@ def send_message(
         db.query(FinoMessage).filter(FinoMessage.user_id == current_user.id).order_by(FinoMessage.created_at).all()
     )
     recent, older_summary = split_history(history)
-    system_prompt = build_fino_system_prompt(
-        build_fino_context(db, current_user.id), _load_capabilities(), older_summary
-    )
+    context = build_fino_context(db, current_user.id)
+    system_prompt = build_fino_system_prompt(context, _load_capabilities(), older_summary)
     messages = to_anthropic_messages(recent)
     user_id = current_user.id
 
@@ -82,6 +99,12 @@ def send_message(
         full_text = ""
         stream = None
         last_error: Exception | None = None
+
+        if not _llm_configured():
+            full_text = _rule_based_reply(payload.message, context)
+            yield full_text
+            _save_reply(user_id, full_text)
+            return
 
         for attempt in range(2):
             try:
@@ -98,7 +121,9 @@ def send_message(
                 logger.warning("Fino stream failed to start (attempt %d): %s", attempt + 1, exc)
 
         if last_error is not None:
-            full_text = FALLBACK_MESSAGE
+            # The model is configured but unreachable right now — answer from
+            # the rule-based engine instead of a bare apology.
+            full_text = _rule_based_reply(payload.message, context)
             yield full_text
         elif stream is not None:
             try:
@@ -108,15 +133,19 @@ def send_message(
             except LLMUnavailableError as exc:
                 logger.warning("Fino stream interrupted mid-response: %s", exc)
 
-        # The request-scoped `db` dependency is closed by the time this
-        # generator actually runs (FastAPI tears down yield-dependencies
-        # right after the endpoint returns, not after streaming finishes),
-        # so persist the reply with a fresh session.
-        session = SessionLocal()
-        try:
-            session.add(FinoMessage(user_id=user_id, role="assistant", content=full_text))
-            session.commit()
-        finally:
-            session.close()
+        _save_reply(user_id, full_text)
 
     return StreamingResponse(generate(), media_type="text/plain")
+
+
+def _save_reply(user_id: str, content: str) -> None:
+    # The request-scoped `db` dependency is closed by the time the streaming
+    # generator actually runs (FastAPI tears down yield-dependencies right
+    # after the endpoint returns, not after streaming finishes), so persist
+    # the reply with a fresh session.
+    session = SessionLocal()
+    try:
+        session.add(FinoMessage(user_id=user_id, role="assistant", content=content))
+        session.commit()
+    finally:
+        session.close()

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { useFino } from '../context/FinoContext'
 import { useAuth } from '../context/AuthContext'
 import { FinoMark } from './FinoMark'
+import { FormattedMessage } from './FormattedMessage'
 import { FinoMascot } from './illustrations/FinoMascot'
 import { ProfileAvatar } from './ProfileAvatar'
 
@@ -73,7 +74,7 @@ export function FinoConversationView({ compact = false }: { compact?: boolean })
                 m.role === 'user' ? 'bg-primary text-white' : 'bg-hairline text-body'
               }`}
             >
-              {m.content || (sending && m.role === 'assistant' ? '…' : '')}
+              {m.content ? <FormattedMessage text={m.content} /> : sending && m.role === 'assistant' ? '…' : ''}
             </div>
           </div>
         ))}

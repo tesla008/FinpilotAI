@@ -1,7 +1,17 @@
 """Integration tests for the Fino router. _stream_reply is monkeypatched
 (same pattern as the recommendations tests) so these never hit a real
 LLM provider."""
+import pytest
+
 from app.llm.base import LLMUnavailableError
+from app.routers.fino import _llm_configured as real_llm_configured
+
+
+@pytest.fixture(autouse=True)
+def _llm_configured(monkeypatch):
+    """These tests exercise the language-model path with a mocked stream, so
+    pretend a model is configured; the no-model path is tested explicitly."""
+    monkeypatch.setattr("app.routers.fino._llm_configured", lambda: True)
 
 
 def _mock_stream(chunks):
@@ -37,7 +47,7 @@ def test_sending_a_message_persists_user_and_assistant_turns(auth_client, monkey
     assert history[1]["content"] == "Hello there!"
 
 
-def test_stream_failure_falls_back_to_a_useful_message(auth_client, monkeypatch):
+def test_stream_failure_falls_back_to_the_rule_based_reply(auth_client, monkeypatch):
     def _always_fails(system_prompt, messages, max_tokens=1024):
         raise LLMUnavailableError("boom")
         yield  # pragma: no cover - makes this a generator
@@ -46,7 +56,8 @@ def test_stream_failure_falls_back_to_a_useful_message(auth_client, monkeypatch)
 
     response = auth_client.post("/api/fino/messages", json={"message": "hi"})
     assert response.status_code == 200
-    assert "having trouble connecting" in response.text
+    assert "I'm Fino" in response.text
+    assert "trouble connecting" not in response.text
 
     history = auth_client.get("/api/fino/messages").json()
     assert history[1]["content"] == response.text
@@ -82,3 +93,30 @@ def test_a_second_user_never_sees_the_first_users_fino_history(client, monkeypat
     history_b = client.get("/api/fino/messages").json()
 
     assert history_b == []
+
+
+def test_without_a_model_fino_answers_from_rules_and_never_calls_the_llm(auth_client, monkeypatch):
+    monkeypatch.setattr("app.routers.fino._llm_configured", lambda: False)
+
+    def _must_not_be_called(*args, **kwargs):
+        raise AssertionError("the LLM must not be called when none is configured")
+
+    monkeypatch.setattr("app.routers.fino._stream_reply", _must_not_be_called)
+
+    response = auth_client.post("/api/fino/messages", json={"message": "What is a SIP?"})
+    assert response.status_code == 200
+    assert "Systematic Investment Plan" in response.text
+
+    history = auth_client.get("/api/fino/messages").json()
+    assert [m["role"] for m in history] == ["user", "assistant"]
+    assert history[1]["content"] == response.text
+
+
+def test_llm_is_considered_unconfigured_without_an_api_key(monkeypatch):
+    from app.routers import fino
+
+    monkeypatch.setattr(fino.settings, "llm_provider_fino", "claude")
+    monkeypatch.setattr(fino.settings, "anthropic_api_key", "")
+    assert real_llm_configured() is False
+    monkeypatch.setattr(fino.settings, "anthropic_api_key", "sk-test")
+    assert real_llm_configured() is True
