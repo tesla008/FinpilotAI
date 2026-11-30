@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useAuth } from '../context/AuthContext'
@@ -13,6 +13,15 @@ export function SignInPage() {
   const navigate = useNavigate()
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
   const [startingDemo, setStartingDemo] = useState(false)
+  // Only offer Google sign-in when the backend can actually verify it.
+  const [googleEnabled, setGoogleEnabled] = useState(false)
+
+  useEffect(() => {
+    api
+      .get<{ google_sign_in?: boolean }>('/settings')
+      .then((res) => setGoogleEnabled(res.data.google_sign_in === true))
+      .catch(() => setGoogleEnabled(false))
+  }, [])
 
   if (loading) return null
   if (user) return <Navigate to={from} replace />
@@ -42,17 +51,21 @@ export function SignInPage() {
 
         <h1 className="font-heading text-h4 font-bold text-heading">Sign in to see your financial future</h1>
 
-        <div className="mt-7 mb-5">
-          <GoogleSignInButton />
-        </div>
+        {googleEnabled && (
+          <>
+            <div className="mt-7 mb-5">
+              <GoogleSignInButton />
+            </div>
 
-        <div className="mb-5 flex items-center gap-3 text-xs font-medium text-muted" role="separator" aria-label="or">
-          <span className="h-px flex-1 bg-hairline" />
-          or
-          <span className="h-px flex-1 bg-hairline" />
-        </div>
+            <div className="mb-5 flex items-center gap-3 text-xs font-medium text-muted" role="separator" aria-label="or">
+              <span className="h-px flex-1 bg-hairline" />
+              or
+              <span className="h-px flex-1 bg-hairline" />
+            </div>
+          </>
+        )}
 
-        <div className="mb-6">
+        <div className={googleEnabled ? 'mb-6' : 'mt-7 mb-6'}>
           <EmailSignInForm />
         </div>
 

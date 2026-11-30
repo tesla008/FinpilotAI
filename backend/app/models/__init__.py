@@ -1,4 +1,5 @@
 from app.models.advice import Advice, AdviceActionState
+from app.models.app_secret import AppSecret
 from app.models.budget import Budget
 from app.models.category import Category
 from app.models.education_progress import EducationProgress
@@ -13,6 +14,7 @@ from app.models.user_profile import UserProfile
 
 __all__ = [
     "Advice",
+    "AppSecret",
     "AdviceActionState",
     "Category",
     "Transaction",

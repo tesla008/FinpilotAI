@@ -13,7 +13,7 @@ def list_news(current_user: User = Depends(get_current_user)):
     """Always 200s — an unconfigured key or a provider outage renders as a
     clean 'unavailable' card on the frontend, never a broken page."""
     try:
-        articles, is_stale = get_news()
-        return NewsResponse(articles=articles, is_available=True, is_stale=is_stale)
+        articles, is_stale, source = get_news()
+        return NewsResponse(articles=articles, is_available=True, is_stale=is_stale, source=source)
     except NewsUnavailableError:
         return NewsResponse(articles=[], is_available=False)

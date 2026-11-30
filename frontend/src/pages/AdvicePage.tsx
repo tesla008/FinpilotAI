@@ -155,8 +155,8 @@ export function AdvicePage() {
       </div>
 
       {data.is_fallback && (
-        <div className="mb-6 rounded-xl border border-[var(--color-warning)]/25 bg-[var(--color-warning-soft)] px-4 py-3 text-sm text-[var(--color-warning-ink)]">
-          AI advice is temporarily unavailable — showing a rule-based summary from your numbers instead. Try refreshing in a moment.
+        <div className="mb-6 rounded-md border border-primary-border bg-primary-soft px-4 py-3 text-sm text-heading">
+          This advice is calculated directly from your numbers using FinPilot's built-in rules.
         </div>
       )}
 

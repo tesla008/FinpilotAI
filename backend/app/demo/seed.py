@@ -95,9 +95,12 @@ def _seed_transactions(db: Session, user_id: str, rng: random.Random, today: dat
         rent_minor = -rng.randint(14_500, 15_500) * 100
         _add_txn(db, user_id, rng, month_start + timedelta(days=rent_day), rent_minor, categories.get("Rent"), "Rent Payment")
 
-        # Utilities — a few bills across the month.
-        for _ in range(rng.randint(2, 3)):
-            day_offset = rng.randint(3, min(25, (month_end - month_start).days))
+        # Utilities — a few bills across the month, from the 4th onward. On the
+        # first days of the current month there's no such day yet, so skip
+        # them (randint(3, 0) would crash "Try demo" on the 1st of a month).
+        days_so_far = (month_end - month_start).days
+        for _ in range(rng.randint(2, 3) if days_so_far >= 3 else 0):
+            day_offset = rng.randint(3, min(25, days_so_far))
             amount = -rng.randint(400, 2200) * 100
             merchant = rng.choice(_MERCHANTS["Utilities"])
             _add_txn(db, user_id, rng, month_start + timedelta(days=day_offset), amount, categories.get("Utilities"), merchant)

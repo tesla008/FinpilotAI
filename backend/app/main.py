@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
+from app.core.app_secrets import ensure_jwt_secret
 from app.core.seed_categories import ensure_system_categories
 from app.routers import (
     advice,
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         ensure_system_categories(db)
+        ensure_jwt_secret(db, settings)
     finally:
         db.close()
     yield
@@ -80,4 +82,6 @@ def health():
 
 @app.get("/settings")
 def get_app_settings():
-    return {"currency": settings.default_currency}
+    # google_sign_in: the backend can only verify Google sign-ins when it knows
+    # the OAuth client ID, so the sign-in page hides the Google button otherwise.
+    return {"currency": settings.default_currency, "google_sign_in": bool(settings.google_client_id)}

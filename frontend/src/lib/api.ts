@@ -24,6 +24,40 @@ function isRetriableGatewayFailure(error: AxiosError, config: RetriableConfig): 
   return !error.response || GATEWAY_RETRY_STATUSES.has(error.response.status)
 }
 
+// POSTs (sign in, sign up, "Try demo", saving a transaction) can't be replayed,
+// so instead they wait until the backend is awake before being sent at all.
+// One shared /health check does the waking (its GET gets the retries above);
+// once it has answered, later requests go straight through. Only needed behind
+// the production proxy — a local backend is never asleep.
+let wakeGateEnabled = API_BASE_URL.startsWith('/')
+let backendAwake: Promise<void> | null = null
+
+export function wakeBackend(): Promise<void> {
+  if (!backendAwake) {
+    backendAwake = api
+      .get('/health')
+      .then(() => undefined)
+      .catch(() => {
+        // Still unreachable after the retries: let the next request try again,
+        // and send this one anyway so its own error reaches the user.
+        backendAwake = null
+      })
+  }
+  return backendAwake ?? Promise.resolve()
+}
+
+/** Test hook: the gate is off by default outside the production proxy. */
+export function setWakeGateEnabled(enabled: boolean) {
+  wakeGateEnabled = enabled
+  backendAwake = null
+}
+
+api.interceptors.request.use(async (config) => {
+  const isRead = (config.method ?? 'get').toLowerCase() === 'get'
+  if (wakeGateEnabled && !isRead) await wakeBackend()
+  return config
+})
+
 // Access tokens are short-lived (15 min) by design. Rather than make every
 // page handle "my session just expired mid-use", a 401 triggers one silent
 // refresh attempt and replays the original request — concurrent 401s queue

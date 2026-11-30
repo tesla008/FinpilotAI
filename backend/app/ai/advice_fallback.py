@@ -4,6 +4,7 @@ is never blank. Built entirely from the same summary dict the AI would
 have received, using simple rules rather than any model call."""
 from datetime import date
 
+from app.ai.fino_rules import _inr as inr
 from app.ai.advice_schema import AdviceOutput, EvidenceOut, InsightOut, RecommendationOut
 
 
@@ -43,7 +44,7 @@ def generate_fallback_advice(summary: dict) -> AdviceOutput:
                 InsightOut(
                     title=f"{t['category']} spending is rising",
                     detail=f"{t['category']} spend is {t['pct_change']}% above its 3-month average.",
-                    evidence=EvidenceOut(metric=f"{t['category']} spend", value=f"₹{t['latest_spend']}", period=summary.get("latest_month") or ""),
+                    evidence=EvidenceOut(metric=f"{t['category']} spend", value=f"{inr(t['latest_spend'])}", period=summary.get("latest_month") or ""),
                     severity="watch",
                 )
             )
@@ -53,7 +54,7 @@ def generate_fallback_advice(summary: dict) -> AdviceOutput:
             InsightOut(
                 title=f"Unusual {a['category']} spend in {a['month']}",
                 detail=f"{a['category']} spend in {a['month']} was well outside its usual range.",
-                evidence=EvidenceOut(metric=f"{a['category']} spend", value=f"₹{a['spend']}", period=a["month"]),
+                evidence=EvidenceOut(metric=f"{a['category']} spend", value=f"{inr(a['spend'])}", period=a["month"]),
                 severity="urgent" if a.get("z_score", 0) >= 3 else "watch",
             )
         )
@@ -67,7 +68,7 @@ def generate_fallback_advice(summary: dict) -> AdviceOutput:
             recommendations.append(
                 RecommendationOut(
                     action=f"Bring {b['category']} spend back within budget",
-                    why=f"You've spent ₹{b['spent']} against a ₹{b['limit']} budget this month, ₹{over_by} over.",
+                    why=f"You've spent {inr(b['spent'])} against a {inr(b['limit'])} budget this month, {inr(over_by)} over.",
                     impact_inr_per_month=over_by,
                     effort="medium",
                     category="budget",
@@ -81,7 +82,7 @@ def generate_fallback_advice(summary: dict) -> AdviceOutput:
             recommendations.append(
                 RecommendationOut(
                     action=f"Increase contributions toward '{g['name']}'",
-                    why=f"'{g['name']}' is {g['progress_pct']}% funded (₹{g['saved_amount']} of ₹{g['target_amount']}) with a target date of {g['target_date']}.",
+                    why=f"'{g['name']}' is {g['progress_pct']}% funded ({inr(g['saved_amount'])} of {inr(g['target_amount'])}) with a target date of {g['target_date']}.",
                     impact_inr_per_month=round((g["target_amount"] - g["saved_amount"]) / 6, 2),
                     effort="medium",
                     category="save",
