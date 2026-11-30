@@ -6,7 +6,23 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000
 // /api/auth/*) are sent with every request.
 export const api = axios.create({ baseURL: API_BASE_URL, withCredentials: true })
 
-type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean }
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean; _gatewayRetries?: number }
+
+// In production every request goes through Netlify's /backend proxy, which
+// gives up after 26 seconds — shorter than the Render free tier takes to wake
+// from sleep. The backend keeps booting regardless, so a read that hit that
+// cut-off (or a gateway error while it starts) is simply retried. Only GETs:
+// replaying a POST could create something twice.
+const GATEWAY_RETRY_STATUSES = new Set([502, 503, 504])
+const MAX_GATEWAY_RETRIES = 3
+const GATEWAY_RETRY_DELAY_MS = 2000
+
+function isRetriableGatewayFailure(error: AxiosError, config: RetriableConfig): boolean {
+  if ((config.method ?? 'get').toLowerCase() !== 'get') return false
+  if ((config._gatewayRetries ?? 0) >= MAX_GATEWAY_RETRIES) return false
+  // No response at all means the connection dropped, not that the server answered.
+  return !error.response || GATEWAY_RETRY_STATUSES.has(error.response.status)
+}
 
 // Access tokens are short-lived (15 min) by design. Rather than make every
 // page handle "my session just expired mid-use", a 401 triggers one silent
@@ -32,6 +48,12 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const config = error.config as RetriableConfig | undefined
     const isAuthEndpoint = config?.url?.startsWith('/api/auth/')
+
+    if (config && axios.isAxiosError(error) && error.code !== 'ERR_CANCELED' && isRetriableGatewayFailure(error, config)) {
+      config._gatewayRetries = (config._gatewayRetries ?? 0) + 1
+      await new Promise((resolve) => setTimeout(resolve, GATEWAY_RETRY_DELAY_MS))
+      return api(config)
+    }
 
     if (error.response?.status === 401 && config && !config._retried && !isAuthEndpoint) {
       config._retried = true

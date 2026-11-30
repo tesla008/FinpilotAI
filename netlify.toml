@@ -1,7 +1,22 @@
 [build]
   base = "frontend"
-  command = "npm run build"
+  # The frontend talks to the API through /backend on its own domain (see the
+  # proxy rule below), not to Render directly. Set here rather than relying on
+  # the VITE_API_BASE_URL in the Netlify dashboard so the two can't disagree.
+  command = "VITE_API_BASE_URL=/backend npm run build"
   publish = "dist"
+
+# Same-origin API proxy. Calling Render directly from the Netlify domain makes
+# the session cookies third-party, which Safari (and any browser blocking
+# third-party cookies) silently drops — sign-in then appears to work and the
+# very next request is logged out. Proxied through this domain, the cookies are
+# first-party everywhere. Must stay above the SPA fallback, which would
+# otherwise answer /backend/* with index.html.
+[[redirects]]
+  from = "/backend/*"
+  to = "https://finpilotai-l2ir.onrender.com/:splat"
+  status = 200
+  force = true
 
 # Client-side routing (React Router) — let index.html handle every path.
 [[redirects]]
