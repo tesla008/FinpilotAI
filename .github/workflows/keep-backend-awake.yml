@@ -1,0 +1,23 @@
+# Render's free tier puts the backend to sleep after ~15 minutes without
+# traffic, and waking it takes up to a minute — so the first visitor after a
+# quiet spell waits. Pinging /health every 10 minutes keeps it awake. One
+# always-on free service stays within Render's 750 free instance-hours a month.
+#
+# GitHub runs scheduled workflows on a best-effort basis (they can be a few
+# minutes late), and disables them after 60 days with no repository activity.
+name: Keep backend awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the backend health check
+        run: curl --fail --silent --show-error --max-time 120 --retry 2 https://finpilotai-l2ir.onrender.com/health
