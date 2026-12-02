@@ -89,7 +89,7 @@ def sign_in_with_google(payload: GoogleSignInRequest, response: Response, db: Se
     return _to_user_response(db, user)
 
 
-_BAD_CREDENTIALS = "Incorrect email or password. If you signed up with Google, use Continue with Google."
+_BAD_CREDENTIALS = "Incorrect password for this email. Use the password you first signed in with, or sign in with a different email."
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

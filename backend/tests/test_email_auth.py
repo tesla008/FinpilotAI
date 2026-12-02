@@ -196,7 +196,7 @@ def test_signing_in_again_needs_the_same_password(client):
     assert login(TestClient(app), email, "first-password").status_code == 200
     wrong = login(TestClient(app), email, "something else")
     assert wrong.status_code == 401
-    assert "Incorrect email or password" in wrong.json()["detail"]
+    assert "Incorrect password for this email" in wrong.json()["detail"]
 
 
 def test_first_sign_in_for_one_email_creates_exactly_one_account(db_session):
