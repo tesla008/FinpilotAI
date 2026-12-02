@@ -1,3 +1,5 @@
+import calendar
+from datetime import date
 import statistics
 from dataclasses import dataclass
 
@@ -58,10 +60,17 @@ def detect_transaction_anomalies(records: list[TxnRecord]) -> list[TransactionAn
     return sorted(anomalies, key=lambda a: -abs(a.z_score))
 
 
-def detect_category_month_anomalies(records: list[TxnRecord]) -> list[CategoryMonthAnomaly]:
+def detect_category_month_anomalies(records: list[TxnRecord], as_of: date | None = None) -> list[CategoryMonthAnomaly]:
     """Flags category-months (e.g. "Dining, March") that are outliers versus
-    that category's own history across all months."""
-    by_month_category = monthly_category_breakdown(records)
+    that category's own history across all months. The month still in
+    progress is left out: a few days of spending always looks abnormally low
+    next to whole months."""
+    as_of = as_of or date.today()
+    current_key = f"{as_of.year:04d}-{as_of.month:02d}"
+    month_is_over = as_of.day == calendar.monthrange(as_of.year, as_of.month)[1]
+    by_month_category = {
+        m: cats for m, cats in monthly_category_breakdown(records).items() if m != current_key or month_is_over
+    }
 
     per_category_series: dict[str, list[tuple[str, int]]] = {}
     for month, cats in by_month_category.items():

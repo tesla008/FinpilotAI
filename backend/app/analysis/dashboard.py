@@ -136,7 +136,7 @@ class CategorySlice:
 
 
 def top_categories(records: list[TxnRecord], month: str | None = None, top_n: int = 3) -> list[CategorySlice]:
-    """The top `top_n` categories by spend for `month` (defaults to latest),
+    """The top `top_n` categories by spend for `month` (all time if None),
     with everything else collapsed into a single "Other" slice."""
     breakdown = category_breakdown(records, month=month)  # already sorted desc by spend
     total = sum(breakdown.values())

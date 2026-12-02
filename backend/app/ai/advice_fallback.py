@@ -44,7 +44,7 @@ def generate_fallback_advice(summary: dict) -> AdviceOutput:
                 InsightOut(
                     title=f"{t['category']} spending is rising",
                     detail=f"{t['category']} spend is {t['pct_change']}% above its 3-month average.",
-                    evidence=EvidenceOut(metric=f"{t['category']} spend", value=f"{inr(t['latest_spend'])}", period=summary.get("latest_month") or ""),
+                    evidence=EvidenceOut(metric=f"{t['category']} spend", value=f"{inr(t['latest_spend'])}", period=t.get("month") or summary.get("latest_month") or ""),
                     severity="watch",
                 )
             )

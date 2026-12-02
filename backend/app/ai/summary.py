@@ -53,6 +53,7 @@ def build_summary(db: Session, user_id: str) -> dict:
         "trends": [
             {
                 "category": t.category,
+                "month": t.latest_month,
                 "latest_spend": _money(t.latest_spend_minor),
                 "rolling_3mo_avg": _money(round(t.rolling_avg_minor)),
                 "pct_change": None if t.pct_change is None or t.pct_change == float("inf") else round(t.pct_change, 1),

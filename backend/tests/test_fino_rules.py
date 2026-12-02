@@ -113,3 +113,12 @@ def test_fd_vs_mutual_fund_compares_both():
 def test_spending_total_does_not_claim_a_percentage_against_a_partial_month():
     answer = reply("how much have I spent this month", CONTEXT)
     assert "%" not in answer and "October 2026 came to ₹50,000" in answer
+
+
+def test_trend_answers_name_the_month_they_describe():
+    ctx = dict(CONTEXT, latest_month="2026-12",
+               trends=[{"category": "Shopping", "month": "2026-11", "latest_spend": 28004.0,
+                        "rolling_3mo_avg": 10850.0, "pct_change": 158.0, "direction": "rising"}])
+    answer = reply("which categories are rising?", ctx)
+    assert "November 2026" in answer and "Shopping" in answer
+    assert "this month" not in answer

@@ -29,3 +29,11 @@ def test_complete_months_are_compared_as_before():
     trend = detect_trends(records, as_of=date(2027, 1, 20))[0]
     assert trend.latest_month == "2026-11"
     assert trend.pct_change == 0.0
+
+
+def test_month_in_progress_is_never_flagged_as_an_anomaly():
+    from app.analysis.anomalies import detect_category_month_anomalies
+
+    records = _history() + [TxnRecord(date=date(2026, 12, 1), amount_minor=-50, category="Food")]
+    flagged = detect_category_month_anomalies(records, as_of=date(2026, 12, 2))
+    assert all(a.month != "2026-12" for a in flagged)

@@ -13,6 +13,7 @@ numbers, and never recommends a specific fund, stock, or product.
 from __future__ import annotations
 
 import re
+from datetime import date
 from collections.abc import Callable
 
 # --------------------------------------------------------------------------
@@ -63,6 +64,17 @@ def _spend_by_category(ctx: dict) -> dict[str, float]:
 
 def _savings_rows(ctx: dict) -> list[dict]:
     return ctx.get("savings_rate_by_month") or []
+
+
+def _income_rows(ctx: dict) -> list[dict]:
+    """Months with income, for savings-rate answers. Early in a month the
+    current one is left out: salary has arrived but most spending hasn't, so
+    its savings rate (often 70%+) says nothing yet."""
+    rows = [r for r in _savings_rows(ctx) if r.get("income")]
+    today = date.today()
+    if len(rows) > 1 and rows[-1].get("month") == f"{today.year:04d}-{today.month:02d}" and today.day < 15:
+        rows = rows[:-1]
+    return rows
 
 
 def _no_data(ctx: dict) -> str | None:
@@ -119,13 +131,16 @@ def answer_category(ctx: dict, text: str) -> str | None:
             amount = spend.get(cat, 0.0)
             line = f"You've spent {_inr(amount)} on **{cat}** in {_month_label(ctx.get('latest_month'))}."
             t = trends.get(cat.lower())
-            if t and t.get("rolling_3mo_avg"):
-                line += f" Your 3-month average is {_inr(t['rolling_3mo_avg'])}"
-                if t.get("pct_change") is not None:
-                    word = "up" if t["pct_change"] > 0 else "down"
-                    line += f", so this month is {word} {abs(t['pct_change']):.0f}%."
+            if t and t.get("rolling_3mo_avg") and t.get("pct_change") is not None:
+                word = "up" if t["pct_change"] > 0 else "down"
+                trend_month = t.get("month") or ctx.get("latest_month")
+                if trend_month == ctx.get("latest_month"):
+                    line += f" That's {word} {abs(t['pct_change']):.0f}% on your 3-month average of {_inr(t['rolling_3mo_avg'])}."
                 else:
-                    line += "."
+                    line += (
+                        f" In {_month_label(trend_month)} it was {_inr(t['latest_spend'])}, {word} "
+                        f"{abs(t['pct_change']):.0f}% on the 3-month average of {_inr(t['rolling_3mo_avg'])}."
+                    )
             return line
     return None
 
@@ -136,15 +151,16 @@ def answer_trends(ctx: dict, _: str) -> str:
     trends = [t for t in ctx.get("trends") or [] if t.get("pct_change") is not None]
     rising = sorted((t for t in trends if t["pct_change"] > 10), key=lambda t: t["pct_change"], reverse=True)
     falling = sorted((t for t in trends if t["pct_change"] < -10), key=lambda t: t["pct_change"])
-    parts = []
+    month = next((t.get("month") for t in trends if t.get("month")), None)
+    parts = [f"In {_month_label(month)}:"] if month else []
     if rising:
         parts.append(
-            "Rising compared with your 3-month average: "
+            "rising compared with your 3-month average — "
             + ", ".join(f"{t['category']} (+{t['pct_change']:.0f}%)" for t in rising[:3])
             + "."
         )
     if falling and not rising:
-        parts.append("No category is rising compared with your 3-month average.")
+        parts.append("no category is rising compared with your 3-month average.")
     if falling:
         parts.append(
             "Falling: " + ", ".join(f"{t['category']} ({t['pct_change']:.0f}%)" for t in falling[:3]) + "."
@@ -155,7 +171,7 @@ def answer_trends(ctx: dict, _: str) -> str:
 
 
 def answer_savings(ctx: dict, _: str) -> str:
-    rows = [r for r in _savings_rows(ctx) if r.get("income")]
+    rows = _income_rows(ctx)
     if not rows:
         return (
             "I can't work out a savings rate yet because I don't see any income transactions. "
@@ -254,7 +270,7 @@ def answer_overview(ctx: dict, text: str) -> str:
     if (msg := _no_data(ctx)) is not None:
         return msg
     parts = [answer_spending(ctx, text)]
-    rows = [r for r in _savings_rows(ctx) if r.get("income")]
+    rows = _income_rows(ctx)
     if rows:
         parts.append(f"Your savings rate for {_month_label(rows[-1].get('month'))} is {rows[-1].get('savings_rate_pct') or 0:.0f}%.")
     if (focus := _top_priority(ctx)) is not None:
@@ -267,7 +283,7 @@ def _top_priority(ctx: dict) -> str | None:
     if over:
         b = over[0]
         return f"you're over your {b['category']} budget ({_inr(b['spent'])} of {_inr(b['limit'])})."
-    rows = [r for r in _savings_rows(ctx) if r.get("income")]
+    rows = _income_rows(ctx)
     if rows and (rows[-1].get("savings_rate_pct") or 0) < 10:
         return f"your savings rate is only {rows[-1].get('savings_rate_pct') or 0:.0f}% — the usual target is 20%."
     rising = sorted(
@@ -276,7 +292,10 @@ def _top_priority(ctx: dict) -> str | None:
     )
     if rising:
         t = rising[0]
-        return f"{t['category']} is up {t['pct_change']:.0f}% on your 3-month average ({_inr(t['latest_spend'])} this month)."
+        return (
+            f"{t['category']} is up {t['pct_change']:.0f}% on your 3-month average "
+            f"({_inr(t['latest_spend'])} in {_month_label(t.get('month') or ctx.get('latest_month'))})."
+        )
     return None
 
 

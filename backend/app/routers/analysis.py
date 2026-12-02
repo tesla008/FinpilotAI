@@ -116,5 +116,5 @@ def get_dashboard_summary(db: Session = Depends(get_db), current_user: User = De
         "daily_burn": daily_burn_series(records, as_of),
         "projected_month_end_spend_minor": projected_month_end_spend(records, as_of),
         "remaining_budget": remaining_budget(records, budgets_minor),
-        "top_categories": top_categories(records, top_n=3),
+        "top_categories": top_categories(records, month=spend_to_date.current_month, top_n=3),
     }
