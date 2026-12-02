@@ -80,3 +80,20 @@ def test_remaining_budget_sums_across_categories():
     assert result.total_spent_minor == 10000
     assert result.remaining_minor == 0
     assert result.is_over is False
+
+
+def test_projection_uses_typical_spending_for_the_rest_of_the_month():
+    # Three previous months at ~31,000 a month (1,000/day), then rent on the 1st.
+    records = [txn(2026, m, 15, -31_000 if m in (9, 11) else -30_000, "Food") for m in (9, 10, 11)]
+    records.append(txn(2026, 12, 1, -15_000, "Rent"))
+
+    projected = projected_month_end_spend(records, as_of=date(2026, 12, 2))
+
+    # 15,000 so far + ~1,000/day for the 29 days left — not 15,000 / 2 * 31.
+    assert 43_000 <= projected <= 45_000
+
+
+def test_no_pace_comparison_in_the_first_days_of_a_month():
+    records = [txn(2026, 11, 3, -1000, "Rent"), txn(2026, 12, 1, -15_000, "Rent")]
+    assert spend_to_date_comparison(records, as_of=date(2026, 12, 2)).pct_change is None
+    assert spend_to_date_comparison(records, as_of=date(2026, 12, 7)).pct_change is not None

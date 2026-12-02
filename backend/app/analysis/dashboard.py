@@ -24,6 +24,10 @@ def _add_month(d: date, delta: int) -> date:
     return date(year, month, 1)
 
 
+MIN_DAYS_FOR_PACE_COMPARISON = 7
+HISTORY_MONTHS_FOR_PROJECTION = 3
+
+
 @dataclass(frozen=True)
 class SpendToDate:
     current_month: str
@@ -53,7 +57,12 @@ def spend_to_date_comparison(records: list[TxnRecord], as_of: date) -> SpendToDa
         if r.amount_minor < 0 and _month_key(r.date) == prior_month and r.date.day <= days_elapsed
     )
 
-    if prior_spend == 0:
+    if days_elapsed < MIN_DAYS_FOR_PACE_COMPARISON:
+        # Over the first few days the comparison mostly reflects which day
+        # the rent or a bill happened to go out (one month on the 1st, the
+        # next on the 3rd), producing swings like "+537%" — so don't show one.
+        pct_change = None
+    elif prior_spend == 0:
         pct_change = None if current_spend == 0 else float("inf")
     else:
         pct_change = (current_spend - prior_spend) / prior_spend * 100
@@ -85,17 +94,38 @@ def daily_burn_series(records: list[TxnRecord], as_of: date) -> list[DailyBurnPo
     return points
 
 
+def _typical_daily_spend(records: list[TxnRecord], as_of: date) -> float | None:
+    """Average spend per day over the last few *complete* months that have
+    any spending, or None when there's no such history."""
+    month_start = date(as_of.year, as_of.month, 1)
+    rates = []
+    for back in range(1, HISTORY_MONTHS_FOR_PROJECTION + 1):
+        m = _add_month(month_start, -back)
+        key = _month_key(m)
+        spend = sum(-r.amount_minor for r in records if r.amount_minor < 0 and _month_key(r.date) == key)
+        if spend > 0:
+            rates.append(spend / calendar.monthrange(m.year, m.month)[1])
+    return sum(rates) / len(rates) if rates else None
+
+
 def projected_month_end_spend(records: list[TxnRecord], as_of: date) -> int:
-    """Naive linear projection: today's daily average spend rate extrapolated
-    across the full month. Deliberately simple — this feeds a "you're on
-    track" style read, not the forecast page's model-backed prediction."""
+    """Where this month's spending is heading: what's been spent so far, plus
+    the user's typical daily spending (last 3 complete months) for the days
+    that are left. Extrapolating only this month's first few days would turn
+    a rent payment on the 1st into a month-end figure many times too high.
+    With no history yet it falls back to the simple linear extrapolation.
+    Deliberately simple — this feeds a "you're on track" style read, not the
+    forecast page's model-backed prediction."""
     burn = daily_burn_series(records, as_of)
     if not burn or as_of.day == 0:
         return 0
     spend_to_date = burn[-1].cumulative_spend_minor
     days_in_month = calendar.monthrange(as_of.year, as_of.month)[1]
-    daily_avg = spend_to_date / as_of.day
-    return round(daily_avg * days_in_month)
+
+    typical_daily = _typical_daily_spend(records, as_of)
+    if typical_daily is None:
+        return round(spend_to_date / as_of.day * days_in_month)
+    return round(spend_to_date + typical_daily * (days_in_month - as_of.day))
 
 
 @dataclass(frozen=True)

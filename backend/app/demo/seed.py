@@ -9,6 +9,7 @@ Market Academy progress and scam-trainer attempts are deliberately not
 seeded: neither feature exists yet in this codebase. Seeding data for a
 screen that doesn't exist would just be dead weight to delete later.
 """
+import calendar
 import random
 from datetime import date, timedelta
 
@@ -85,6 +86,19 @@ def _seed_transactions(db: Session, user_id: str, rng: random.Random, today: dat
 
         is_festival = month_start.month in FESTIVAL_MONTHS
 
+        # The current month is only partly over: give it a matching share of
+        # a normal month's day-to-day transactions, instead of cramming a
+        # whole month's worth into the days so far (which made the dashboard
+        # show "+537% vs last month" on the 2nd).
+        full_month_days = calendar.monthrange(month_start.year, month_start.month)[1]
+        month_fraction = ((month_end - month_start).days + 1) / full_month_days
+
+        def share(count: int) -> int:
+            if month_fraction >= 1:
+                return count
+            exact = count * month_fraction
+            return int(exact) + (1 if rng.random() < exact - int(exact) else 0)
+
         # Salary — 1st of the month, income.
         salary_day = min(1, (month_end - month_start).days)
         salary_minor = rng.randint(58_000, 65_000) * 100
@@ -106,14 +120,14 @@ def _seed_transactions(db: Session, user_id: str, rng: random.Random, today: dat
             _add_txn(db, user_id, rng, month_start + timedelta(days=day_offset), amount, categories.get("Utilities"), merchant)
 
         # Food — frequent, small.
-        for _ in range(rng.randint(8, 14)):
+        for _ in range(share(rng.randint(8, 14))):
             day_offset = rng.randint(0, (month_end - month_start).days)
             amount = -rng.randint(120, 900) * 100
             merchant = rng.choice(_MERCHANTS["Food"])
             _add_txn(db, user_id, rng, month_start + timedelta(days=day_offset), amount, categories.get("Food"), merchant)
 
         # Transport
-        for _ in range(rng.randint(4, 9)):
+        for _ in range(share(rng.randint(4, 9))):
             day_offset = rng.randint(0, (month_end - month_start).days)
             amount = -rng.randint(80, 600) * 100
             merchant = rng.choice(_MERCHANTS["Transport"])
@@ -121,21 +135,21 @@ def _seed_transactions(db: Session, user_id: str, rng: random.Random, today: dat
 
         # Shopping — bigger and more frequent in festival months.
         shopping_count = rng.randint(4, 7) if is_festival else rng.randint(1, 3)
-        for _ in range(shopping_count):
+        for _ in range(share(shopping_count)):
             day_offset = rng.randint(0, (month_end - month_start).days)
             base = rng.randint(1500, 6000) if is_festival else rng.randint(400, 2500)
             merchant = rng.choice(_MERCHANTS["Shopping"])
             _add_txn(db, user_id, rng, month_start + timedelta(days=day_offset), -base * 100, categories.get("Shopping"), merchant)
 
         # Entertainment
-        for _ in range(rng.randint(1, 3)):
+        for _ in range(share(rng.randint(1, 3))):
             day_offset = rng.randint(0, (month_end - month_start).days)
             amount = -rng.randint(150, 900) * 100
             merchant = rng.choice(_MERCHANTS["Entertainment"])
             _add_txn(db, user_id, rng, month_start + timedelta(days=day_offset), amount, categories.get("Entertainment"), merchant)
 
         # Health — occasional
-        if rng.random() < 0.4:
+        if rng.random() < 0.4 * month_fraction:
             day_offset = rng.randint(0, (month_end - month_start).days)
             amount = -rng.randint(200, 3000) * 100
             merchant = rng.choice(_MERCHANTS["Health"])
@@ -144,7 +158,7 @@ def _seed_transactions(db: Session, user_id: str, rng: random.Random, today: dat
         # One genuine anomaly roughly every 4 months — a real one-off spike
         # for anomaly detection and Fino/advice grounding to have something
         # to notice.
-        if rng.random() < 0.28:
+        if rng.random() < 0.28 * month_fraction:
             day_offset = rng.randint(0, (month_end - month_start).days)
             amount = -rng.randint(8000, 18000) * 100
             _add_txn(db, user_id, rng, month_start + timedelta(days=day_offset), amount, categories.get("Other"), "Unplanned Large Purchase")

@@ -1,10 +1,15 @@
+import calendar
 from dataclasses import dataclass
+from datetime import date
 
 from app.analysis.monthly import monthly_category_breakdown
 from app.analysis.types import TxnRecord
 
 RISING_THRESHOLD_PCT = 15.0
 FALLING_THRESHOLD_PCT = -15.0
+# Before this day of the month, the current month is too short to compare
+# with whole months, so trends are judged on the last complete month instead.
+MIN_DAYS_FOR_CURRENT_MONTH = 15
 
 
 @dataclass(frozen=True)
@@ -17,13 +22,28 @@ class CategoryTrend:
     direction: str  # "rising" | "falling" | "stable"
 
 
-def detect_trends(records: list[TxnRecord]) -> list[CategoryTrend]:
+def detect_trends(records: list[TxnRecord], as_of: date | None = None) -> list[CategoryTrend]:
     """For the most recent month present in the data, compares each category's
-    spend against its trailing 3-month rolling average (excluding that month)."""
+    spend against its trailing 3-month rolling average (excluding that month).
+
+    If that month is the one still in progress, a few days of it can't fairly
+    be compared with whole months (everything looks like it fell 90%): in the
+    first half of the month the last complete month is used instead, and
+    later on the average is scaled to the share of the month that has passed."""
+    as_of = as_of or date.today()
     by_month = monthly_category_breakdown(records)
     months = sorted(by_month.keys())
     if not months:
         return []
+
+    current_key = f"{as_of.year:04d}-{as_of.month:02d}"
+    month_share = 1.0
+    if months[-1] == current_key and len(months) > 1:
+        days_in_month = calendar.monthrange(as_of.year, as_of.month)[1]
+        if as_of.day < MIN_DAYS_FOR_CURRENT_MONTH:
+            months = months[:-1]
+        elif as_of.day < days_in_month:
+            month_share = as_of.day / days_in_month
 
     latest_month = months[-1]
     prior_months = months[-4:-1] if len(months) > 1 else []
@@ -41,7 +61,7 @@ def detect_trends(records: list[TxnRecord]) -> list[CategoryTrend]:
             trends.append(CategoryTrend(category, latest_month, latest_spend, 0.0, None, "stable"))
             continue
 
-        rolling_avg = sum(prior_values) / len(prior_values)
+        rolling_avg = sum(prior_values) / len(prior_values) * month_share
         if rolling_avg == 0:
             pct_change = None if latest_spend == 0 else float("inf")
         else:
