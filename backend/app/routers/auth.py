@@ -1,4 +1,5 @@
 import logging
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.exc import SQLAlchemyError
@@ -30,7 +31,7 @@ from app.models.refresh_token import RefreshToken
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.models.user_profile import UserProfile
-from app.schemas.user import EmailLoginRequest, EmailRegisterRequest, GoogleSignInRequest, UserResponse
+from app.schemas.user import MAX_NAME_LENGTH, EmailLoginRequest, EmailRegisterRequest, GoogleSignInRequest, UserResponse
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 logger = logging.getLogger("finpilot.auth")
@@ -138,8 +139,31 @@ def register_with_email(
     return _to_user_response(db, user)
 
 
+def _name_from_email(email: str) -> str:
+    """'asha.rao@example.com' -> 'Asha Rao', for accounts created at sign-in."""
+    local = re.sub(r"[._\-+]+", " ", email.split("@", 1)[0]).strip()
+    return (local.title() or "FinPilot User")[:MAX_NAME_LENGTH]
+
+
+def _create_email_account(db: Session, email: str, password: str) -> User:
+    user = User(
+        google_sub=f"email-{new_uuid()}",
+        email=email,
+        name=_name_from_email(email),
+        picture_url=None,
+        password_hash=hash_password(password),
+    )
+    db.add(user)
+    db.flush()
+    return user
+
+
 @router.post("/login", response_model=UserResponse)
 def login_with_email(payload: EmailLoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Signs in with email + password. An email with no account yet gets one
+    on the spot, with the password that was typed — there's no separate
+    sign-up step. An email that already has an account still needs its own
+    password."""
     enforce_ip_rate_limit(request, "email-login", max_per_minute=60)
 
     if login_throttle.is_locked(payload.email):
@@ -148,30 +172,43 @@ def login_with_email(payload: EmailLoginRequest, request: Request, response: Res
             status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed attempts. Please wait a few minutes and try again."
         )
 
-    user = (
-        db.query(User)
-        .filter(User.email == payload.email, User.is_demo.is_(False), User.password_hash.is_not(None))
-        .order_by(User.created_at)
-        .first()
-    )
-    # Verified even when there's no such account (against a dummy hash), so the
-    # response time and message are the same either way.
-    if not verify_password(user.password_hash if user else None, payload.password) or user is None:
-        login_throttle.record_failure(payload.email)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, _BAD_CREDENTIALS)
+    # The lookup and a possible insert happen under one lock, so two
+    # simultaneous first sign-ins for the same email create one account.
+    with user_write_lock(f"register:{payload.email}"):
+        existing = (
+            db.query(User)
+            .filter(User.email == payload.email, User.is_demo.is_(False))
+            .order_by(User.created_at)
+            .all()
+        )
+        user = next((u for u in existing if u.password_hash), None)
 
-    login_throttle.clear(payload.email)
-    if needs_rehash(user.password_hash):
-        user.password_hash = hash_password(payload.password)
+        if user is None and not existing:
+            try:
+                user = _create_email_account(db, payload.email, payload.password)
+            except SQLAlchemyError as exc:
+                db.rollback()
+                logger.error("Email sign-up at sign-in failed: %s", type(exc).__name__)
+                raise HTTPException(
+                    status.HTTP_500_INTERNAL_SERVER_ERROR, "Couldn't create your account. Please try again."
+                ) from exc
+        else:
+            # A Google-only account (no password) or a wrong password: same answer.
+            if not verify_password(user.password_hash if user else None, payload.password) or user is None:
+                login_throttle.record_failure(payload.email)
+                raise HTTPException(status.HTTP_401_UNAUTHORIZED, _BAD_CREDENTIALS)
+            login_throttle.clear(payload.email)
+            if needs_rehash(user.password_hash):
+                user.password_hash = hash_password(payload.password)
 
-    access_token = create_access_token(user)
-    refresh_token = issue_refresh_token(db, user)
-    try:
-        db.commit()
-    except SQLAlchemyError as exc:
-        db.rollback()
-        logger.error("Email sign-in failed: %s", type(exc).__name__)
-        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Couldn't sign you in. Please try again.") from exc
+        access_token = create_access_token(user)
+        refresh_token = issue_refresh_token(db, user)
+        try:
+            db.commit()
+        except SQLAlchemyError as exc:
+            db.rollback()
+            logger.error("Email sign-in failed: %s", type(exc).__name__)
+            raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Couldn't sign you in. Please try again.") from exc
     db.refresh(user)
 
     set_auth_cookies(response, access_token, refresh_token)

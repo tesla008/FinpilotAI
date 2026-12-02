@@ -167,16 +167,46 @@ def test_login_works_and_is_case_insensitive_on_the_email(client):
     assert other.get("/api/auth/me").status_code == 200
 
 
-def test_wrong_password_and_unknown_email_look_identical(client):
+def test_signing_in_with_a_new_email_creates_the_account(client, db_session):
     email = new_email()
-    register(client, email)
+    response = login(client, email, "x")  # any password, no separate sign-up
 
-    wrong = login(TestClient(app), email, "not the password")
-    unknown = login(TestClient(app), new_email())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["email"] == email
+    assert body["auth_provider"] == "email"
+    assert client.get("/api/auth/me").json()["email"] == email
 
-    assert wrong.status_code == unknown.status_code == 401
-    assert wrong.json() == unknown.json()  # nothing reveals whether the account exists
+    stored = db_session.query(User).filter(User.email == email).one()
+    assert stored.password_hash.startswith("$argon2")  # hashed, never the plain password
+
+
+def test_the_new_account_is_named_after_the_email():
+    from app.routers.auth import _name_from_email
+
+    assert _name_from_email("asha.rao@example.com") == "Asha Rao"
+    assert _name_from_email("dev_test-1+tag@x.io") == "Dev Test 1 Tag"
+    assert _name_from_email("@x.io") == "FinPilot User"
+
+
+def test_signing_in_again_needs_the_same_password(client):
+    email = new_email()
+    assert login(client, email, "first-password").status_code == 200
+
+    assert login(TestClient(app), email, "first-password").status_code == 200
+    wrong = login(TestClient(app), email, "something else")
+    assert wrong.status_code == 401
     assert "Incorrect email or password" in wrong.json()["detail"]
+
+
+def test_first_sign_in_for_one_email_creates_exactly_one_account(db_session):
+    from concurrent.futures import ThreadPoolExecutor
+
+    email = new_email()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        codes = list(pool.map(lambda _: login(TestClient(app), email, "same-pass").status_code, range(4)))
+    assert codes == [200, 200, 200, 200]
+    assert db_session.query(User).filter(User.email == email).count() == 1
 
 
 def test_a_google_only_account_cannot_sign_in_with_a_password(client, db_session):

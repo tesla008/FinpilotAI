@@ -5,8 +5,7 @@ import { SessionNotStoredError } from '../lib/authService'
 import { EmailSignInForm } from './EmailSignInForm'
 
 const signInWithEmail = vi.fn()
-const signUpWithEmail = vi.fn()
-vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ signInWithEmail, signUpWithEmail }) }))
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ signInWithEmail }) }))
 
 function axiosError(status: number | null, detail?: unknown) {
   return { isAxiosError: true, response: status === null ? undefined : { status, data: { detail } } }
@@ -14,18 +13,10 @@ function axiosError(status: number | null, detail?: unknown) {
 
 const emailInput = () => screen.getByLabelText('Email') as HTMLInputElement
 const passwordInput = () => screen.getByLabelText('Password') as HTMLInputElement
-const nameInput = () => screen.getByLabelText('Full name') as HTMLInputElement
-// The form's real submit button (the Sign in / Create account *toggle* is a different, type=button element).
 const submitButton = () => document.querySelector('button[type=submit]') as HTMLButtonElement
-
-async function goToSignUp(user: ReturnType<typeof userEvent.setup>) {
-  // two buttons say "Create account" once in sign-in mode: only the toggle link exists then
-  await user.click(screen.getByRole('button', { name: 'Create account' }))
-}
 
 beforeEach(() => {
   signInWithEmail.mockReset()
-  signUpWithEmail.mockReset()
 })
 afterEach(cleanup)
 
@@ -35,25 +26,10 @@ describe('EmailSignInForm: layout and accessibility', () => {
     expect(screen.getByRole('form', { name: 'Sign in with email' })).toBeTruthy()
     expect(emailInput().type).toBe('email')
     expect(passwordInput().type).toBe('password')
-    expect(screen.queryByLabelText('Full name')).toBeNull() // only when creating an account
+    expect(screen.queryByLabelText('Full name')).toBeNull() // no separate sign-up step
+    expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Forgot password?' })).toBeTruthy()
-    expect(screen.getByText(/any email and a password with 6\+ characters/i)).toBeTruthy()
-  })
-
-  it('switches between Sign in and Create account, keeping the email', async () => {
-    const user = userEvent.setup()
-    render(<EmailSignInForm />)
-    await user.type(emailInput(), 'asha@example.com')
-
-    await goToSignUp(user)
-    expect(screen.getByRole('form', { name: 'Create an account with email' })).toBeTruthy()
-    expect(nameInput()).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Forgot password?' })).toBeNull()
-    expect(submitButton().textContent).toBe('Create account')
-    expect(emailInput().value).toBe('asha@example.com')
-
-    await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(screen.queryByLabelText('Full name')).toBeNull()
+    expect(screen.getByText(/any email and any password/i)).toBeTruthy()
     expect(submitButton().textContent).toBe('Sign in')
   })
 
@@ -87,29 +63,26 @@ describe('EmailSignInForm: validation (nothing is sent until it is valid)', () =
     expect(signInWithEmail).not.toHaveBeenCalled()
   })
 
-  it('rejects a malformed email and a too-short password', async () => {
+  it('rejects a malformed email', async () => {
     const user = userEvent.setup()
     render(<EmailSignInForm />)
     await user.type(emailInput(), 'not-an-email')
-    await user.type(passwordInput(), '12345')
+    await user.type(passwordInput(), 'x')
     await user.click(submitButton())
 
     expect(screen.getByText('Enter a valid email address, like name@example.com.')).toBeTruthy()
-    expect(screen.getByText('Use at least 6 characters.')).toBeTruthy()
     expect(signInWithEmail).not.toHaveBeenCalled()
   })
 
-  it('also requires a name when creating an account', async () => {
+  it('accepts any password, even a single character', async () => {
+    signInWithEmail.mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(<EmailSignInForm />)
-    await goToSignUp(user)
-    await user.type(emailInput(), 'a@b.co')
-    await user.type(passwordInput(), 'secret1')
+    await user.type(emailInput(), 'new.person@example.com')
+    await user.type(passwordInput(), '1')
     await user.click(submitButton())
 
-    expect(screen.getByText('Enter your name.')).toBeTruthy()
-    expect(document.activeElement).toBe(nameInput())
-    expect(signUpWithEmail).not.toHaveBeenCalled()
+    await waitFor(() => expect(signInWithEmail).toHaveBeenCalledWith('new.person@example.com', '1'))
   })
 
   it('clears an error as soon as the user starts fixing it', async () => {
@@ -122,7 +95,7 @@ describe('EmailSignInForm: validation (nothing is sent until it is valid)', () =
   })
 })
 
-describe('EmailSignInForm: signing in and creating an account', () => {
+describe('EmailSignInForm: signing in', () => {
   it('signs in with the trimmed email and the password exactly as typed', async () => {
     signInWithEmail.mockResolvedValue(undefined)
     const user = userEvent.setup()
@@ -133,20 +106,6 @@ describe('EmailSignInForm: signing in and creating an account', () => {
 
     await waitFor(() => expect(signInWithEmail).toHaveBeenCalledTimes(1))
     expect(signInWithEmail).toHaveBeenCalledWith('asha@example.com', ' sp aced1 ')
-  })
-
-  it('creates an account with a cleaned-up name', async () => {
-    signUpWithEmail.mockResolvedValue(undefined)
-    const user = userEvent.setup()
-    render(<EmailSignInForm />)
-    await goToSignUp(user)
-    await user.type(nameInput(), '  Asha    Rao ')
-    await user.type(emailInput(), 'asha@example.com')
-    await user.type(passwordInput(), 'secret1')
-    await user.click(submitButton())
-
-    await waitFor(() => expect(signUpWithEmail).toHaveBeenCalledWith('Asha Rao', 'asha@example.com', 'secret1'))
-    expect(signInWithEmail).not.toHaveBeenCalled()
   })
 
   it('submits when Enter is pressed in the password field', async () => {
@@ -199,19 +158,6 @@ describe('EmailSignInForm: errors are visible, never silent', () => {
     expect(submitButton().disabled).toBe(false) // can correct and retry
   })
 
-  it('puts "email already registered" on the email field when creating an account', async () => {
-    signUpWithEmail.mockRejectedValue(axiosError(409, 'An account with this email already exists. Try signing in instead.'))
-    const user = userEvent.setup()
-    render(<EmailSignInForm />)
-    await goToSignUp(user)
-    await user.type(nameInput(), 'Asha')
-    await submitValid(user)
-
-    const message = await screen.findByText('An account with this email already exists. Try signing in instead.')
-    expect(emailInput().getAttribute('aria-describedby')).toBe(message.id)
-    expect(document.activeElement).toBe(emailInput())
-  })
-
   it('maps a server-side 422 onto the right field', async () => {
     signInWithEmail.mockRejectedValue(axiosError(422, [{ loc: ['body', 'email'], msg: 'value is not a valid email address' }]))
     const user = userEvent.setup()
@@ -248,15 +194,6 @@ describe('EmailSignInForm: errors are visible, never silent', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('blocked the login cookie')
   })
 
-  it('does not leave a stale error behind after switching modes', async () => {
-    signInWithEmail.mockRejectedValue(axiosError(401, 'Incorrect email or password.'))
-    const user = userEvent.setup()
-    render(<EmailSignInForm />)
-    await submitValid(user)
-    await screen.findByRole('alert')
-    await goToSignUp(user)
-    expect(screen.queryByRole('alert')).toBeNull()
-  })
 })
 
 describe('EmailSignInForm: forgot password', () => {

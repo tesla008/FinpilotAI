@@ -50,3 +50,15 @@ export function validateEmailAuth(
   if (passwordError) errors.password = passwordError
   return errors
 }
+
+/** Sign-in, which also creates the account for a new email: any non-empty
+ * password is accepted (an existing account still needs its own password,
+ * which the server checks). */
+export function validateSignIn(values: { email: string; password: string }): EmailAuthErrors {
+  const errors: EmailAuthErrors = {}
+  const emailError = validateEmail(values.email)
+  if (emailError) errors.email = emailError
+  if (!values.password) errors.password = 'Enter a password.'
+  else if (values.password.length > MAX_PASSWORD_LENGTH) errors.password = `Use at most ${MAX_PASSWORD_LENGTH} characters.`
+  return errors
+}

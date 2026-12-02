@@ -3,18 +3,16 @@ import { useAuth } from '../context/AuthContext'
 import { SessionNotStoredError } from '../lib/authService'
 import {
   MAX_EMAIL_LENGTH,
-  MAX_NAME_LENGTH,
   MAX_PASSWORD_LENGTH,
   validateEmail,
-  validateEmailAuth,
+  validateSignIn,
   type EmailAuthErrors,
   type EmailAuthField,
-  type EmailAuthMode,
 } from '../lib/emailAuthValidation'
 import { apiErrorMessage } from '../lib/apiError'
 import type { AxiosError } from 'axios'
 
-const FIELD_ORDER: EmailAuthField[] = ['name', 'email', 'password']
+const FIELD_ORDER: EmailAuthField[] = ['email', 'password']
 
 // index.css has an unlayered `* { border-color }` that beats Tailwind's border
 // colour utilities, so the invalid outline has to be an inline style.
@@ -41,16 +39,15 @@ function EyeIcon({ open }: { open: boolean }) {
   )
 }
 
-/** Sign in / create an account with email and password. Sits under the Google
- * button; on success the auth context has a user, which makes the sign-in page
- * redirect — the same path Google sign-in takes, including the onboarding quiz
- * for first-time users. */
+/** Email + password sign-in. There is no separate sign-up: the server creates
+ * the account the first time an email is used, with whatever password was
+ * typed; after that, that email needs that password. On success the auth
+ * context has a user, which makes the sign-in page redirect — including the
+ * onboarding quiz for first-time users. */
 export function EmailSignInForm() {
-  const { signInWithEmail, signUpWithEmail } = useAuth()
+  const { signInWithEmail } = useAuth()
   const uid = useId()
 
-  const [mode, setMode] = useState<EmailAuthMode>('signin')
-  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -77,7 +74,6 @@ export function EmailSignInForm() {
 
   const id = (field: string) => `${uid}-${field}`
   const errorId = (field: EmailAuthField) => `${uid}-${field}-error`
-  const isSignUp = mode === 'signup'
 
   function focusFirstInvalid(found: EmailAuthErrors) {
     const first = FIELD_ORDER.find((f) => found[f])
@@ -90,18 +86,10 @@ export function EmailSignInForm() {
   }
 
   function change(field: EmailAuthField, value: string) {
-    if (field === 'name') setName(value)
     if (field === 'email') setEmail(value)
     if (field === 'password') setPassword(value)
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }))
     clearFeedback()
-  }
-
-  function switchMode(next: EmailAuthMode) {
-    setMode(next)
-    setErrors({})
-    clearFeedback()
-    setShowPassword(false)
   }
 
   function showServerError(err: unknown) {
@@ -120,7 +108,7 @@ export function EmailSignInForm() {
       const mapped: EmailAuthErrors = {}
       for (const item of detail as { loc?: (string | number)[]; msg?: string }[]) {
         const field = item.loc?.[item.loc.length - 1]
-        if (field === 'name' || field === 'email' || field === 'password') {
+        if (field === 'email' || field === 'password') {
           mapped[field] ??= (item.msg ?? 'Invalid value.').replace(/^Value error, /, '')
         }
       }
@@ -134,13 +122,13 @@ export function EmailSignInForm() {
       setFormError("Can't reach the server. Check your connection and try again.")
       return
     }
-    setFormError(apiErrorMessage(err, isSignUp ? "Couldn't create your account. Please try again." : "Couldn't sign you in. Please try again."))
+    setFormError(apiErrorMessage(err, "Couldn't sign you in. Please try again."))
   }
 
   async function submit() {
     if (inFlight.current) return
 
-    const found = validateEmailAuth(mode, { name, email, password })
+    const found = validateSignIn({ email, password })
     if (Object.keys(found).length > 0) {
       setErrors(found)
       clearFeedback()
@@ -153,8 +141,7 @@ export function EmailSignInForm() {
     setErrors({})
     clearFeedback()
     try {
-      if (isSignUp) await signUpWithEmail(name.replace(/\s+/g, ' ').trim(), email.trim(), password)
-      else await signInWithEmail(email.trim(), password)
+      await signInWithEmail(email.trim(), password)
       // Success: the context now holds the user and the sign-in page redirects.
     } catch (err) {
       showServerError(err)
@@ -174,7 +161,7 @@ export function EmailSignInForm() {
     setErrors({})
     setFormError(null)
     // Be straight about it: no email service is connected, so nothing was sent.
-    setNotice(`We can't email a reset link to ${email.trim()} yet — password reset by email isn't set up. You can create a new account instead.`)
+    setNotice(`We can't email a reset link to ${email.trim()} yet — password reset by email isn't set up. You can sign in with a different email to start a new account.`)
   }
 
   const fieldError = (field: EmailAuthField) =>
@@ -192,38 +179,13 @@ export function EmailSignInForm() {
   return (
     <form
       noValidate
-      aria-label={isSignUp ? 'Create an account with email' : 'Sign in with email'}
+      aria-label="Sign in with email"
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
       }}
       className="space-y-4 text-left"
     >
-      {isSignUp && (
-        <div>
-          <label htmlFor={id('name')} className="mb-1.5 block text-xs font-medium text-secondary">
-            Full name
-          </label>
-          <input
-            id={id('name')}
-            ref={(el) => {
-              fieldRefs.current.name = el
-            }}
-            type="text"
-            autoComplete="name"
-            maxLength={MAX_NAME_LENGTH + 20}
-            placeholder="Asha Rao"
-            value={name}
-            disabled={submitting}
-            onChange={(e) => change('name', e.target.value)}
-            className={inputClass}
-            style={invalidStyle(Boolean(errors.name))}
-            {...aria('name')}
-          />
-          {fieldError('name')}
-        </div>
-      )}
-
       <div>
         <label htmlFor={id('email')} className="mb-1.5 block text-xs font-medium text-secondary">
           Email
@@ -255,11 +217,9 @@ export function EmailSignInForm() {
           <label htmlFor={id('password')} className="block text-xs font-medium text-secondary">
             Password
           </label>
-          {!isSignUp && (
-            <button type="button" onClick={forgotPassword} disabled={submitting} className="text-xs font-semibold text-primary hover:underline disabled:opacity-60">
-              Forgot password?
-            </button>
-          )}
+          <button type="button" onClick={forgotPassword} disabled={submitting} className="text-xs font-semibold text-primary hover:underline disabled:opacity-60">
+            Forgot password?
+          </button>
         </div>
         <div className="relative">
           <input
@@ -268,9 +228,9 @@ export function EmailSignInForm() {
               fieldRefs.current.password = el
             }}
             type={showPassword ? 'text' : 'password'}
-            autoComplete={isSignUp ? 'new-password' : 'current-password'}
+            autoComplete="current-password"
             maxLength={MAX_PASSWORD_LENGTH + 20}
-            placeholder={isSignUp ? 'At least 6 characters' : 'Your password'}
+            placeholder="Any password"
             value={password}
             disabled={submitting}
             onChange={(e) => change('password', e.target.value)}
@@ -309,23 +269,12 @@ export function EmailSignInForm() {
         className="flex w-full items-center justify-center gap-2 rounded-sm bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
       >
         {submitting && <Spinner />}
-        {submitting ? (isSignUp ? 'Creating account…' : 'Signing in…') : isSignUp ? 'Create account' : 'Sign in'}
+        {submitting ? 'Signing in…' : 'Sign in'}
       </button>
 
-      <p className="text-center text-sm text-secondary">
-        {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
-        <button
-          type="button"
-          onClick={() => switchMode(isSignUp ? 'signin' : 'signup')}
-          disabled={submitting}
-          className="font-semibold text-primary hover:underline disabled:opacity-60"
-        >
-          {isSignUp ? 'Sign in' : 'Create account'}
-        </button>
-      </p>
-
       <p className="text-center text-xs text-muted">
-        New here? Choose <strong className="font-semibold text-secondary">Create account</strong> — any email and a password with 6+ characters works.
+        New here? Just enter <strong className="font-semibold text-secondary">any email and any password</strong> — your
+        account is created automatically. Use the same password to sign back in.
       </p>
     </form>
   )
