@@ -6,6 +6,9 @@ import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { EmailSignInForm } from '../components/EmailSignInForm'
 import { BrandMark } from '../components/BrandMark'
 import { api } from '../lib/api'
+import { apiErrorMessage } from '../lib/apiError'
+import { SERVER_WAKING_HINT, useSlowHint } from '../lib/useSlowHint'
+import { ConnectingScreen } from '../components/ConnectingScreen'
 
 export function SignInPage() {
   const { user, loading, refreshUser } = useAuth()
@@ -13,6 +16,8 @@ export function SignInPage() {
   const navigate = useNavigate()
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
   const [startingDemo, setStartingDemo] = useState(false)
+  const [demoError, setDemoError] = useState<string | null>(null)
+  const demoSlow = useSlowHint(startingDemo)
   // Only offer Google sign-in when the backend can actually verify it.
   const [googleEnabled, setGoogleEnabled] = useState(false)
 
@@ -23,15 +28,19 @@ export function SignInPage() {
       .catch(() => setGoogleEnabled(false))
   }, [])
 
-  if (loading) return null
+  // Never a blank page: on a sleeping backend this check can take a minute.
+  if (loading) return <ConnectingScreen />
   if (user) return <Navigate to={from} replace />
 
   async function handleTryDemo() {
     setStartingDemo(true)
+    setDemoError(null)
     try {
       await api.post('/api/demo/try')
       await refreshUser()
       navigate('/dashboard')
+    } catch (err) {
+      setDemoError(apiErrorMessage(err, "Couldn't start the demo. Please try again."))
     } finally {
       setStartingDemo(false)
     }
@@ -76,6 +85,12 @@ export function SignInPage() {
         >
           {startingDemo ? 'Starting demo…' : 'Or try a demo — no sign-in needed'}
         </button>
+        {demoSlow && <p className="-mt-4 mb-6 text-xs text-muted">{SERVER_WAKING_HINT}</p>}
+        {demoError && (
+          <p role="alert" className="-mt-4 mb-6 rounded-lg bg-overspend-soft px-3.5 py-2.5 text-sm text-overspend-ink">
+            {demoError}
+          </p>
+        )}
 
         <p className="text-xs leading-relaxed text-muted">
           We only read your name, email, and profile picture — never your Gmail, Drive, or any bank account.

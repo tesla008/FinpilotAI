@@ -37,6 +37,11 @@ export function apiErrorMessage(err: unknown, fallback = 'Something went wrong. 
 
   const detail = res.data?.detail
   if (typeof detail === 'string' && detail) return detail // the server's own wording is more useful than ours
+  // With no message of its own, these come from Netlify's proxy while the
+  // backend is asleep or restarting.
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    return 'The server is waking up or restarting. Please try again in a moment.'
+  }
   if (res.status === 429) return 'Too many requests right now — please wait a moment and try again.'
   if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
     const message = (detail as { message?: unknown }).message

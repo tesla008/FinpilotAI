@@ -5,6 +5,8 @@
   # the VITE_API_BASE_URL in the Netlify dashboard so the two can't disagree.
   command = "VITE_API_BASE_URL=/backend npm run build"
   publish = "dist"
+  # Scheduled function that keeps the Render backend awake (relative to base).
+  functions = "netlify/functions"
 
 # Same-origin API proxy. Calling Render directly from the Netlify domain makes
 # the session cookies third-party, which Safari (and any browser blocking

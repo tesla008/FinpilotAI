@@ -13,6 +13,8 @@ import { useCurrency } from '../lib/currency'
 import { formatMoney } from '../lib/format'
 import { categoryPillColors } from '../lib/categoryColors'
 import { api } from '../lib/api'
+import { apiErrorMessage } from '../lib/apiError'
+import { SERVER_WAKING_HINT, useSlowHint } from '../lib/useSlowHint'
 import {
   featureBands,
   heroAiTip,
@@ -54,6 +56,8 @@ export function LandingPage() {
   const { user, refreshUser } = useAuth()
   const navigate = useNavigate()
   const [startingDemo, setStartingDemo] = useState(false)
+  const [demoError, setDemoError] = useState<string | null>(null)
+  const demoSlow = useSlowHint(startingDemo)
 
   // The dashboard poster starts tilted and settles flat as the visitor
   // scrolls past the hero.
@@ -64,10 +68,13 @@ export function LandingPage() {
 
   async function handleTryDemo() {
     setStartingDemo(true)
+    setDemoError(null)
     try {
       await api.post('/api/demo/try')
       await refreshUser()
       navigate('/dashboard')
+    } catch (err) {
+      setDemoError(apiErrorMessage(err, "Couldn't start the demo. Please try again."))
     } finally {
       setStartingDemo(false)
     }
@@ -158,6 +165,14 @@ export function LandingPage() {
               </button>
             )}
           </motion.div>
+          {(demoSlow || demoError) && (
+            <p
+              role={demoError ? 'alert' : 'status'}
+              className={`mx-auto mt-4 max-w-md text-sm ${demoError ? 'text-overspend-ink' : 'text-secondary'}`}
+            >
+              {demoError ?? SERVER_WAKING_HINT}
+            </p>
+          )}
         </motion.div>
 
         {/* FLOATING DASHBOARD PREVIEW — a poster of the app, not a functional

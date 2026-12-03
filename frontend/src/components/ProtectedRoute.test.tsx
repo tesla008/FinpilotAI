@@ -40,10 +40,11 @@ describe('ProtectedRoute', () => {
     expect(screen.getByTestId('sign-in').textContent).toBe('from:/profile')
   })
 
-  it('renders nothing while the session is still being checked (no flash of the sign-in screen)', () => {
+  it('shows a connecting screen, not the sign-in page, while the session is still being checked', () => {
     auth = { user: null, loading: true }
-    const { container } = render(tree('/profile'))
-    expect(container.textContent).toBe('')
+    render(tree('/profile'))
+    expect(screen.getByRole('status').textContent).toContain('Connecting to FinPilot')
+    expect(screen.queryByTestId('sign-in')).toBeNull()
   })
 
   it('lets a signed-in user through', () => {

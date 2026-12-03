@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { ConnectingScreen } from './ConnectingScreen'
 
 /** Unauthenticated users land on sign-in and return to where they were
  * headed afterward. The loading check matters: without it, a page refresh
@@ -16,7 +17,7 @@ export function ProtectedRoute() {
   const wasSignedIn = useRef(false)
   if (user) wasSignedIn.current = true
 
-  if (loading) return null
+  if (loading) return <ConnectingScreen />
 
   if (!user) {
     return <Navigate to="/sign-in" replace state={wasSignedIn.current ? undefined : { from: location.pathname }} />

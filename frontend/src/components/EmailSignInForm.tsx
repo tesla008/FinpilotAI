@@ -10,6 +10,7 @@ import {
   type EmailAuthField,
 } from '../lib/emailAuthValidation'
 import { apiErrorMessage } from '../lib/apiError'
+import { SERVER_WAKING_HINT, useSlowHint } from '../lib/useSlowHint'
 import type { AxiosError } from 'axios'
 
 const FIELD_ORDER: EmailAuthField[] = ['email', 'password']
@@ -55,6 +56,7 @@ export function EmailSignInForm() {
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const slow = useSlowHint(submitting)
 
   // A ref as well as state: a second Enter/click can arrive before React has
   // re-rendered the disabled button.
@@ -271,6 +273,12 @@ export function EmailSignInForm() {
         {submitting && <Spinner />}
         {submitting ? 'Signing in…' : 'Sign in'}
       </button>
+
+      {slow && (
+        <p role="status" className="text-center text-xs text-muted">
+          {SERVER_WAKING_HINT}
+        </p>
+      )}
 
       <p className="text-center text-xs text-muted">
         New here? Just enter <strong className="font-semibold text-secondary">any email and any password</strong> — your
